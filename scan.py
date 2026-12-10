@@ -18,7 +18,7 @@ def consultar_top10(trade_type, banco, monto):
     payload = json.dumps({
         "fiat": "VES",
         "page": 1,
-        "rows": 10,
+        "rows": 20,
         "tradeType": trade_type,
         "asset": "USDT",
         "countries": [],
@@ -97,3 +97,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
