@@ -16,5 +16,5 @@ jobs:
           python-version: "3.11"
       - name: Ejecutar escaneo Radar VES
         env:
-          RESIDENTIA_PROXY: ${{ secrets.RESIDENTIA_PROXY }}
+          RESIDENTIAL_PROXY: ${{ secrets.RESIDENTIAL_PROXY }}
         run: python scan.py
