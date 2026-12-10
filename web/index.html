@@ -1,0 +1,376 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radar VES · Liquidez y Spread P2P</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --bg:#0f0f10; --panel:#1a1a1d; --border:#27272a; --accent:#7c3aed; --text:#f4f4f5; --muted:#a1a1aa; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; padding:20px; }
+    .wrap { max-width:1280px; margin:0 auto; }
+    .header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px; border-bottom:1px solid var(--border); padding-bottom:16px; margin-bottom:18px; }
+    .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent); box-shadow:0 0 10px var(--accent); margin-right:8px; }
+    select, input { background:#0f0f10; color:#fff; border:1px solid #3f3f46; padding:8px 11px; border-radius:8px; font-size:0.85rem; }
+    button { background:var(--accent); color:#fff; border:none; padding:8px 15px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; }
+    button:disabled { opacity:0.6; cursor:wait; }
+    .btn-sec { background:#27272a; border:1px solid #3f3f46; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:18px; }
+    .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:16px; margin-bottom:18px; }
+    table { width:100%; border-collapse:collapse; font-size:0.82rem; text-align:left; }
+    th { color:var(--muted); border-bottom:1px solid var(--border); padding:7px 6px; font-weight:600; }
+    td { border-bottom:1px solid #27272a66; padding:7px 6px; }
+    .tag-masivo { font-size:0.68rem; background:#3f3f46; color:#e4e4e7; padding:2px 6px; border-radius:4px; margin-left:4px; }
+    .tachado { text-decoration:line-through; color:#71717a; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1 style="margin:0; font-size:1.35rem; display:flex; align-items:center;">
+          <span class="dot"></span>Radar VES · Liquidez y Spread P2P
+        </h1>
+        <div id="rv-status" style="font-size:0.82rem; color:var(--muted); margin-top:4px;">Conectando con Cloudflare D1...</div>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+        <select id="rv-banco">
+          <option value="BANCAMIGA">Bancamiga</option>
+          <option value="MERCANTIL">Mercantil</option>
+        </select>
+        <select id="rv-monto">
+          <option value="20000">20.000 Bs</option>
+          <option value="10000">10.000 Bs</option>
+        </select>
+        <select id="rv-dias">
+          <option value="1">Últimas 24h</option>
+          <option value="3" selected>Últimos 3 días</option>
+          <option value="7">Últimos 7 días</option>
+        </select>
+        <button id="rv-btn" onclick="cargar()">Actualizar</button>
+      </div>
+    </div>
+
+    <!-- Filtro Minorista Anti-Ballena -->
+    <div class="card" style="margin-bottom:18px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:12px 16px;">
+      <div style="font-size:0.85rem;">
+        <strong>Filtro Minorista:</strong> Excluir comerciantes masivos del cálculo de spread
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:0.82rem; color:var(--muted);">
+        <label>Máx. Órdenes/Mes: <input id="rv-ord" type="number" value="1500" step="100" style="width:82px; margin-left:4px;"></label>
+        <label>Máx. Stock USDT: <input id="rv-usdt" type="number" value="3000" step="500" style="width:82px; margin-left:4px;"></label>
+        <button class="btn-sec" onclick="cargar()">Aplicar</button>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="kpis">
+      <div class="card">
+        <div style="font-size:0.78rem; color:var(--muted);">Compra Filtrada (Tú compras USDT)</div>
+        <div id="kpi-compra" style="font-size:1.55rem; font-weight:700; color:#34d399; margin-top:4px;">-- Bs</div>
+        <div id="kpi-compra-sub" style="font-size:0.75rem; color:#71717a; margin-top:2px;">Top 1 bruto: --</div>
+      </div>
+      <div class="card">
+        <div style="font-size:0.78rem; color:var(--muted);">Venta Filtrada (Tú vendes USDT)</div>
+        <div id="kpi-venta" style="font-size:1.55rem; font-weight:700; color:#f87171; margin-top:4px;">-- Bs</div>
+        <div id="kpi-venta-sub" style="font-size:0.75rem; color:#71717a; margin-top:2px;">Top 1 bruto: --</div>
+      </div>
+      <div class="card" style="border-color:#7c3aed88;">
+        <div style="font-size:0.78rem; color:#c4b5fd;">Spread Real Minorista</div>
+        <div id="kpi-spread" style="font-size:1.55rem; font-weight:700; color:#a78bfa; margin-top:4px;">-- %</div>
+        <div id="kpi-spread-sub" style="font-size:0.75rem; color:#71717a; margin-top:2px;">Spread Top 1: -- %</div>
+      </div>
+      <div class="card">
+        <div style="font-size:0.78rem; color:var(--muted);">Mejor Franja Horaria (VE)</div>
+        <div id="kpi-hora" style="font-size:1.55rem; font-weight:700; color:#fbbf24; margin-top:4px;">--:--</div>
+        <div id="kpi-hora-sub" style="font-size:0.75rem; color:#71717a; margin-top:2px;">Muestras: 0</div>
+      </div>
+    </div>
+
+    <!-- Gráfica Evolución -->
+    <div class="card" style="margin-bottom:18px;">
+      <h3 style="margin:0 0 12px; font-size:0.95rem;">Evolución de Tasas Compra vs Venta (Filtro Minorista)</h3>
+      <div style="height:240px;"><canvas id="rv-chart"></canvas></div>
+    </div>
+
+    <!-- Mejores Horas y Competidores -->
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin:0 0 10px; font-size:0.95rem;">Ranking Mejores Horas (Spread Promedio)</h3>
+        <table>
+          <thead><tr><th>Hora (VE)</th><th>Spread Prom.</th><th>Spread Máx.</th><th>Muestras</th></tr></thead>
+          <tbody id="tb-horas"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 10px; font-size:0.95rem;">Competidores Más Frecuentes en Top 10</h3>
+        <table>
+          <thead><tr><th>Comerciante</th><th>Órdenes/Mes</th><th>Stock Máx.</th><th>Presencia</th></tr></thead>
+          <tbody id="tb-comp"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Pizarras Top 10 -->
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin:0 0 10px; font-size:0.95rem; color:#34d399;">Pizarra Compra (Comprando USDT)</h3>
+        <table>
+          <thead><tr><th>#</th><th>Nick</th><th>Tasa (Bs)</th><th>Disp.</th><th>Órd/Mes</th></tr></thead>
+          <tbody id="tb-compra"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 10px; font-size:0.95rem; color:#f87171;">Pizarra Venta (Vendiendo USDT)</h3>
+        <table>
+          <thead><tr><th>#</th><th>Nick</th><th>Tasa (Bs)</th><th>Disp.</th><th>Órd/Mes</th></tr></thead>
+          <tbody id="tb-venta"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = "https://radar-ves-api.radarves-ds.workers.dev/api/resumen";
+    let chartInst = null;
+
+    async function cargar() {
+      const banco = document.getElementById("rv-banco").value;
+      const monto = document.getElementById("rv-monto").value;
+      const dias = document.getElementById("rv-dias").value;
+      const maxOrd = Number(document.getElementById("rv-ord").value) || 999999;
+      const maxUsdt = Number(document.getElementById("rv-usdt").value) || 999999;
+      const btn = document.getElementById("rv-btn");
+
+      btn.disabled = true;
+      btn.textContent = "Cargando...";
+
+      try {
+        const res = await fetch(`${API}?banco=${banco}&monto=${monto}&dias=${dias}&maxOrdenes=${maxOrd}&maxUsdt=${maxUsdt}`);
+        const d = await res.json();
+
+        if (!d.ok || !d.series.length) {
+          document.getElementById("rv-status").textContent = "Aún sin muestras para este filtro.";
+          return;
+        }
+
+        const ult = d.series[d.series.length - 1];
+        document.getElementById("rv-status").textContent = `Última captura: ${ult.hora_ve} VE · Total muestras: ${d.muestras}`;
+
+        document.getElementById("kpi-compra").textContent = `${ult.compra_filtrada.toFixed(2)} Bs`;
+        document.getElementById("kpi-compra-sub").textContent = `Top 1 bruto: ${ult.compra_top1.toFixed(2)} Bs`;
+
+        document.getElementById("kpi-venta").textContent = `${ult.venta_filtrada.toFixed(2)} Bs`;
+        document.getElementById("kpi-venta-sub").textContent = `Top 1 bruto: ${ult.venta_top1.toFixed(2)} Bs`;
+
+        const elSp = document.getElementById("kpi-spread");
+        elSp.textContent = `${ult.spread_filtrado_pct.toFixed(2)} %`;
+        elSp.style.color = ult.spread_filtrado_pct >= 0.8 ? "#34d399" : (ult.spread_filtrado_pct >= 0.3 ? "#fbbf24" : "#f87171");
+        document.getElementById("kpi-spread-sub").textContent = `Spread Top 1: ${ult.spread_top1_pct.toFixed(2)} %`;
+
+        if (d.mejoresHoras.length) {
+          const topH = d.mejoresHoras[0];
+          document.getElementById("kpi-hora").textContent = `${topH.franja} (${topH.spread_prom}%)`;
+          document.getElementById("kpi-hora-sub").textContent = `Máximo visto: ${topH.spread_max}%`;
+        }
+
+        // Gráfica
+        const labels = d.series.map(s => s.hora_ve);
+        const sCompra = d.series.map(s => s.compra_filtrada);
+        const sVenta = d.series.map(s => s.venta_filtrada);
+
+        if (chartInst) chartInst.destroy();
+        chartInst = new Chart(document.getElementById("rv-chart"), {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              { label: "Venta Filtrada (Bs)", data: sVenta, borderColor: "#f87171", backgroundColor: "#f8717122", tension: 0.25 },
+              { label: "Compra Filtrada (Bs)", data: sCompra, borderColor: "#34d399", backgroundColor: "#34d39922", tension: 0.25 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: "#e4e4e7" } } },
+            scales: {
+              x: { ticks: { color: "#a1a1aa" }, grid: { color: "#27272a" } },
+              y: { ticks: { color: "#a1a1aa" }, grid: { color: "#27272a" } }
+            }
+          }
+        });
+
+        // Mejores Horas
+        document.getElementById("tb-horas").innerHTML = d.mejoresHoras.slice(0, 10).map(h => `
+          <tr>
+            <td><strong>${h.franja}</strong></td>
+            <td style="color:${h.spread_prom >= 0.6 ? '#34d399' : '#e4e4e7'}; font-weight:600;">${h.spread_prom.toFixed(2)}%</td>
+            <td style="color:var(--muted);">${h.spread_max.toFixed(2)}%</td>
+            <td style="color:#71717a;">${h.muestras}</td>
+          </tr>
+        `).join("");
+
+        // Competidores
+        document.getElementById("tb-comp").innerHTML = d.topCompetidores.slice(0, 10).map(c => {
+          const masivo = c.ordenesMes > maxOrd || c.maxUsdtVisto > maxUsdt;
+          return `
+            <tr style="opacity:${masivo ? '0.55' : '1'}">
+              <td><strong>${c.nick}</strong>${masivo ? '<span class="tag-masivo">Masivo</span>' : ''}</td>
+              <td>${c.ordenesMes}</td>
+              <td>${Math.round(c.maxUsdtVisto)} USDT</td>
+              <td style="color:#c4b5fd;">${c.apariciones}x</td>
+            </tr>
+          `;
+        }).join("");
+
+        // Pizarras
+        const pintarPizarra = (lista, id) => {
+          document.getElementById(id).innerHTML = (lista || []).map(a => {
+            const ign = a.ordenesMes > maxOrd || a.disp > maxUsdt;
+            return `
+              <tr class="${ign ? 'tachado' : ''}">
+                <td>${a.pos}</td>
+                <td><strong>${a.nick}</strong></td>
+                <td><strong>${a.precio.toFixed(2)}</strong></td>
+                <td>${Math.round(a.disp)}</td>
+                <td>${a.ordenesMes}</td>
+              </tr>
+            `;
+          }).join("");
+        };
+
+        if (d.ultimoTop10) {
+          pintarPizarra(d.ultimoTop10.compra, "tb-compra");
+          pintarPizarra(d.ultimoTop10.venta, "tb-venta");
+        }
+      } catch (e) {
+        document.getElementById("rv-status").textContent = "Error al consultar Radar VES API";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Actualizar";
+      }
+    }
+
+    ["rv-banco", "rv-monto", "rv-dias"].forEach(id => document.getElementById(id).addEventListener("change", cargar));
+    cargar();
+    setInterval(cargar, 120000);
+  </script>
+<script>
+(function(){
+  function parseBs(text){
+    if(!text) return NaN;
+    const m = text.replace(/,/g,'').match(/(\d+(?:\.\d+)?)/);
+    return m ? parseFloat(m[1]) : NaN;
+  }
+
+  function renderVeredictoOperativo(){
+    const allDivs = Array.from(document.querySelectorAll('div, section'));
+    const buyTitle = allDivs.find(el => el.children.length === 0 && (el.textContent || '').includes('Compra Filtrada'));
+    if(!buyTitle) return;
+
+    let cardsRow = buyTitle.parentElement;
+    while(cardsRow && cardsRow.parentElement && cardsRow.parentElement !== document.body){
+      const st = window.getComputedStyle(cardsRow);
+      if((st.display === 'grid' || st.display === 'flex') && cardsRow.children.length >= 4){
+        break;
+      }
+      cardsRow = cardsRow.parentElement;
+    }
+    if(!cardsRow || !cardsRow.parentElement) return;
+
+    const cards = Array.from(cardsRow.children);
+    const buyVal = parseBs(cards[0] ? cards[0].textContent : '');
+    const sellVal = parseBs(cards[1] ? cards[1].textContent : '');
+    const spreadMatch = (cards[2] ? cards[2].textContent : '').match(/(\d+(?:\.\d+)?)\s*%/);
+    const spreadVal = spreadMatch ? parseFloat(spreadMatch[1]) : NaN;
+    const bestHourText = (cards[3] ? cards[3].textContent : '').trim();
+    const bestHourMatch = bestHourText.match(/(\d{1,2}:\d{2})/);
+    const bestHour = bestHourMatch ? bestHourMatch[1] : '--:--';
+
+    if(isNaN(buyVal) || isNaN(sellVal) || isNaN(spreadVal)) return;
+
+    const tables = Array.from(document.querySelectorAll('table'));
+    let minorBuyTop10 = 0, minorSellTop10 = 0;
+    if(tables[0]){
+      const rows = Array.from(tables[0].querySelectorAll('tbody tr')).slice(0, 10);
+      minorBuyTop10 = rows.filter(r => !r.style.textDecoration.includes('line-through') && window.getComputedStyle(r).opacity > 0.6).length;
+    }
+    if(tables[1]){
+      const rows = Array.from(tables[1].querySelectorAll('tbody tr')).slice(0, 10);
+      minorSellTop10 = rows.filter(r => !r.style.textDecoration.includes('line-through') && window.getComputedStyle(r).opacity > 0.6).length;
+    }
+
+    const sugBuy = (buyVal + 0.05).toFixed(2);
+    const sugSell = (sellVal - 0.05).toFixed(2);
+    const grossSpreadPct = ((parseFloat(sugSell) - parseFloat(sugBuy)) / parseFloat(sugBuy)) * 100;
+    const netSpreadPct = Math.max(0, grossSpreadPct - 0.20);
+    const netUsdtPer100 = netSpreadPct.toFixed(2);
+
+    let statusBadge = '🟢 OPERAR (SPREAD SANO)';
+    let borderColor = '#10b981';
+    let bgTint = 'rgba(16, 185, 129, 0.08)';
+    let advice = 'Condiciones óptimas para publicar anuncios y rotar capital minorista.';
+
+    if(spreadVal < 1.20){
+      statusBadge = '🔴 ESPERAR (SPREAD ESTRECHO)';
+      borderColor = '#ef4444';
+      bgTint = 'rgba(239, 68, 68, 0.08)';
+      advice = 'Margen muy comprimido tras comisiones. Conviene esperar mejor ventana horaria.';
+    } else if(spreadVal < 2.00){
+      statusBadge = '🟡 PRECAUCIÓN (MARGEN MODERADO)';
+      borderColor = '#f59e0b';
+      bgTint = 'rgba(245, 158, 11, 0.08)';
+      advice = 'Operable con ticket controlado; evita entrar en guerra de céntimos.';
+    }
+
+    let box = document.getElementById('panel-veredicto-operativo');
+    if(!box){
+      box = document.createElement('div');
+      box.id = 'panel-veredicto-operativo';
+      cardsRow.insertAdjacentElement('afterend', box);
+    }
+
+    box.style.cssText = `margin:16px 0;padding:14px 18px;border-radius:10px;background:#1a1a1d;border:1px solid ${borderColor};box-shadow:0 4px 14px rgba(0,0,0,0.35);display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;align-items:center;`;
+
+    box.innerHTML = `
+      <div style="background:${bgTint};padding:10px 12px;border-radius:8px;border-left:4px solid ${borderColor};">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#a1a1aa;margin-bottom:4px;">Veredicto Operativo</div>
+        <div style="font-weight:700;font-size:14px;color:#fff;margin-bottom:4px;">${statusBadge}</div>
+        <div style="font-size:12px;color:#d4d4d8;line-height:1.35;">${advice}</div>
+      </div>
+
+      <div style="padding:6px 10px;border-left:1px solid #27272a;">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#a1a1aa;margin-bottom:4px;">Publicar Top 1 Minorista</div>
+        <div style="font-size:13px;color:#e4e4e7;margin-bottom:3px;">Comprar a: <strong style="color:#10b981;font-size:14px;">${sugBuy} Bs</strong></div>
+        <div style="font-size:13px;color:#e4e4e7;">Vender a: <strong style="color:#f87171;font-size:14px;">${sugSell} Bs</strong></div>
+      </div>
+
+      <div style="padding:6px 10px;border-left:1px solid #27272a;">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#a1a1aa;margin-bottom:4px;">Rentabilidad Estimada (Ciclo)</div>
+        <div style="font-size:18px;font-weight:700;color:#a78bfa;">+${netUsdtPer100} USDT <span style="font-size:12px;font-weight:400;color:#a1a1aa;">/ 100 USDT</span></div>
+        <div style="font-size:11px;color:#a1a1aa;">Neto estimado tras ~0.20% comisiones</div>
+      </div>
+
+      <div style="padding:6px 10px;border-left:1px solid #27272a;">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#a1a1aa;margin-bottom:4px;">Competencia y Horario</div>
+        <div style="font-size:12px;color:#e4e4e7;margin-bottom:3px;">Minoristas Top 10: <strong>${minorBuyTop10}</strong> Compra / <strong>${minorSellTop10}</strong> Venta</div>
+        <div style="font-size:12px;color:#facc15;">Franja pico registrada: <strong>${bestHour} VE</strong></div>
+      </div>
+    `;
+  }
+
+  const obs = new MutationObserver(() => {
+    clearTimeout(window.__veredictoTimer);
+    window.__veredictoTimer = setTimeout(renderVeredictoOperativo, 250);
+  });
+  obs.observe(document.documentElement, {childList:true, subtree:true, characterData:true});
+  window.addEventListener('load', () => setTimeout(renderVeredictoOperativo, 500));
+})();
+</script>
+</body>
+</html>
+
+
