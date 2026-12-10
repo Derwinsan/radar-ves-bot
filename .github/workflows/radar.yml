@@ -1,0 +1,20 @@
+﻿name: Radar VES Scanner
+
+on:
+  schedule:
+    - cron: "*/15 10-23 * * *"
+    - cron: "*/15 0-1 * * *"
+  workflow_dispatch:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Ejecutar escaneo Radar VES
+        env:
+          RESIDENTIAL_PROXY: ${{ secrets.RESIDENTIAL_PROXY }}
+        run: python scan.py
