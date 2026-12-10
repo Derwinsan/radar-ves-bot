@@ -9,6 +9,8 @@ INGEST_URL = "https://radar-ves-api.radarves-ds.workers.dev/api/ingestar"
 INGEST_TOKEN = "radar-ves-ds-2026"
 BINANCE_URL = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
 
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
 proxy_handler = urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_URL})
 opener = urllib.request.build_opener(proxy_handler)
 
@@ -34,7 +36,7 @@ def consultar_top10(trade_type, banco, monto):
             "Content-Type": "application/json",
             "Accept": "*/*",
             "clienttype": "web",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+            "User-Agent": UA
         },
         method="POST"
     )
@@ -84,11 +86,13 @@ def main():
         data=body,
         headers={
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": UA,
             "Authorization": f"Bearer {INGEST_TOKEN}"
         },
         method="POST"
     )
-    with urllib.request.urlopen(req_ingest, timeout=20) as r:
+    with opener.open(req_ingest, timeout=20) as r:
         print(f"[{hora_ve}] Respuesta Cloudflare:", r.read().decode("utf-8"))
 
 if __name__ == "__main__":
