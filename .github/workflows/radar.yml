@@ -1,4 +1,4 @@
-﻿name: Radar VES Scanner
+name: Radar VES Scanner
 
 on:
   schedule:
