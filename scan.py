@@ -13,11 +13,9 @@ BINANCE_URL = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
-# Filtro Minorista idéntico al panel web
 MAX_ORDENES_MES = 1500
 MAX_STOCK_USDT = 3000
 
-# Umbrales exactos de "OPERAR (SPREAD SANO)"
 UMBRAL_SANO_VES = 2.00
 UMBRAL_SANO_USD = 1.20
 
@@ -119,7 +117,6 @@ def main():
     alertas_ves = []
     alertas_usd = []
 
-    # 1. Escaneo VES (BANCAMIGA y MERCANTIL)
     for banco in ["BANCAMIGA", "MERCANTIL"]:
         for monto in [10000, 20000]:
             venta = consultar_top10("BUY", banco, monto, fiat="VES")
@@ -147,7 +144,6 @@ def main():
                         f"  Publicar: C <code>{sug_c:.2f}</code> | V <code>{sug_v:.2f}</code> (+{neto:.2f} USDT/100)"
                     )
 
-    # 2. Escaneo USD por pasarela individual (sin cruces)
     for nombre, codigo_p2p in PASARELAS_USD.items():
         venta = consultar_top10("BUY", codigo_p2p, 100, fiat="USD")
         compra = consultar_top10("SELL", codigo_p2p, 100, fiat="USD")
@@ -174,7 +170,6 @@ def main():
                     f"  Publicar: C <code>{sug_c:.4f}</code> | V <code>{sug_v:.4f}</code> (+{neto:.2f} USDT/100)"
                 )
 
-    # 3. Guardar todo en Cloudflare D1
     body = json.dumps({"registros": registros}).encode("utf-8")
     req_ingest = urllib.request.Request(
         INGEST_URL,
@@ -190,7 +185,6 @@ def main():
     with opener.open(req_ingest, timeout=20) as r:
         print(f"[{hora_ve}] Respuesta Cloudflare ({len(registros)} regs):", r.read().decode("utf-8"))
 
-    # 4. Enviar Telegram SOLO si hay estado "OPERAR (SPREAD SANO)"
     if alertas_ves or alertas_usd:
         bloques = [f"🟢 <b>OPERAR · SPREAD SANO ({hora_ve} VE)</b>"]
         if alertas_ves:
