@@ -52,19 +52,23 @@ def parsear_par(item):
     return v, v
 
 
-def obtener_tickets_por_banco():
+def obtener_config_remota():
     tickets = dict(DEFAULT_TICKETS)
+    telegram_activo = True
     try:
         req = urllib.request.Request(CONFIG_URL, headers={"User-Agent": UA})
         with opener.open(req, timeout=15) as resp:
             d = json.loads(resp.read().decode("utf-8"))
-            if d.get("ok") and isinstance(d.get("tickets"), dict):
-                for k, v in d["tickets"].items():
-                    if isinstance(v, list) and v:
-                        tickets[k] = [str(x).strip() for x in v if str(x).strip()]
+            if d.get("ok"):
+                if isinstance(d.get("telegramActivo"), bool):
+                    telegram_activo = d["telegramActivo"]
+                if isinstance(d.get("tickets"), dict):
+                    for k, v in d["tickets"].items():
+                        if isinstance(v, list) and v:
+                            tickets[k] = [str(x).strip() for x in v if str(x).strip()]
     except Exception as e:
-        print(f"[WARN] Usando tickets por defecto: {e}")
-    return tickets
+        print(f"[WARN] Usando config por defecto: {e}")
+    return tickets, telegram_activo
 
 
 def consultar_top10(trade_type, banco, monto, fiat="VES"):
@@ -145,8 +149,8 @@ def main():
     ts = int(time.time() * 1000)
     hora_ve = ahora.strftime("%H:%M")
 
-    tickets = obtener_tickets_por_banco()
-    print(f"[{hora_ve}] Pares Compra/Venta activos:", tickets)
+    tickets, telegram_activo = obtener_config_remota()
+    print(f"[{hora_ve}] Telegram activo: {telegram_activo} | Pares:", tickets)
 
     registros = []
     alertas_ves = []
@@ -155,11 +159,9 @@ def main():
     for banco in ["BANCAMIGA", "MERCANTIL"]:
         for par_str in tickets.get(banco, ["10000/20000"]):
             m_compra, m_venta = parsear_par(par_str)
-            # En Binance P2P: SELL = anuncios donde tú compras USDT; BUY = donde tú vendes USDT
             compra = consultar_top10("SELL", banco, m_compra, fiat="VES")
             venta = consultar_top10("BUY", banco, m_venta, fiat="VES")
             if venta and compra:
-                # Guardamos bajo clave numérica combinada (ej. 1000020000 si son distintos, o m_compra si son iguales)
                 clave_monto = m_compra if m_compra == m_venta else int(f"{m_compra}{m_venta}")
                 registros.append({
                     "ts": ts,
@@ -228,6 +230,10 @@ def main():
     )
     with opener.open(req_ingest, timeout=20) as r:
         print(f"[{hora_ve}] Respuesta Cloudflare ({len(registros)} regs):", r.read().decode("utf-8"))
+
+    if not telegram_activo:
+        print(f"[{hora_ve}] Notificaciones Telegram silenciadas (Modo No Disponible).")
+        return
 
     if alertas_ves or alertas_usd:
         bloques = [f"🟢 <b>OPERAR · SPREAD SANO ({hora_ve} VE)</b>"]
