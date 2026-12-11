@@ -9,8 +9,12 @@ PROXY_URL = os.environ["RESIDENTIAL_PROXY"]
 BASE_API = "https://radar-ves-api.radarves-ds.workers.dev"
 INGEST_URL = f"{BASE_API}/api/ingestar"
 CONFIG_URL = f"{BASE_API}/api/config"
+POS_GET_URL = f"{BASE_API}/api/posiciones"
+POS_INGEST_URL = f"{BASE_API}/api/posiciones/ingestar"
 INGEST_TOKEN = "radar-ves-ds-2026"
 BINANCE_URL = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
+
+MI_NICK = "Inversiones-DJS"
 
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
@@ -40,7 +44,8 @@ PASARELAS_USD = {
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 proxy_handler = urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_URL})
-opener = urllib.request.build_opener(proxy_handler)
+opener_proxy = urllib.request.build_opener(proxy_handler)
+cache_consultas = {}
 
 
 def parsear_par(item):
@@ -52,27 +57,46 @@ def parsear_par(item):
     return v, v
 
 
+def http_json(url, payload=None, token=None, usar_proxy=False):
+    headers = {"User-Agent": UA, "Accept": "application/json"}
+    data = None
+    method = "GET"
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+        method = "POST"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    client = opener_proxy if usar_proxy else urllib.request.build_opener()
+    with client.open(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
 def obtener_config_remota():
     tickets = dict(DEFAULT_TICKETS)
     telegram_activo = True
     try:
-        req = urllib.request.Request(CONFIG_URL, headers={"User-Agent": UA})
-        with opener.open(req, timeout=15) as resp:
-            d = json.loads(resp.read().decode("utf-8"))
-            if d.get("ok"):
-                if isinstance(d.get("telegramActivo"), bool):
-                    telegram_activo = d["telegramActivo"]
-                if isinstance(d.get("tickets"), dict):
-                    for k, v in d["tickets"].items():
-                        if isinstance(v, list) and v:
-                            tickets[k] = [str(x).strip() for x in v if str(x).strip()]
+        d = http_json(CONFIG_URL, usar_proxy=False)
+        if d.get("ok"):
+            if isinstance(d.get("telegramActivo"), bool):
+                telegram_activo = d["telegramActivo"]
+            if isinstance(d.get("tickets"), dict):
+                for k, v in d["tickets"].items():
+                    if isinstance(v, list) and v:
+                        tickets[k] = [str(x).strip() for x in v if str(x).strip()]
     except Exception as e:
         print(f"[WARN] Usando config por defecto: {e}")
     return tickets, telegram_activo
 
 
-def consultar_top10(trade_type, banco, monto, fiat="VES"):
-    payload = json.dumps({
+def consultar_top20(trade_type, banco, monto, fiat="VES"):
+    clave = (fiat, banco, trade_type, int(monto))
+    if clave in cache_consultas:
+        return cache_consultas[clave]
+
+    time.sleep(1.1)
+    payload = {
         "fiat": fiat,
         "page": 1,
         "rows": 20,
@@ -83,23 +107,10 @@ def consultar_top10(trade_type, banco, monto, fiat="VES"):
         "shieldMerchantAds": False,
         "publisherType": "merchant",
         "payTypes": [banco],
-        "transAmount": str(monto)
-    }).encode("utf-8")
-
-    req = urllib.request.Request(
-        BINANCE_URL,
-        data=payload,
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "*/*",
-            "clienttype": "web",
-            "User-Agent": UA
-        },
-        method="POST"
-    )
+        "transAmount": str(int(monto))
+    }
     try:
-        with opener.open(req, timeout=20) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        data = http_json(BINANCE_URL, payload=payload, usar_proxy=True)
     except Exception as e:
         print(f"[WARN] Error consultando {fiat} {banco} ({trade_type} {monto}): {e}")
         return []
@@ -118,6 +129,7 @@ def consultar_top10(trade_type, banco, monto, fiat="VES"):
                 "ordenesMes": int(item["advertiser"]["monthOrderCount"]),
                 "tasaExito": float(item["advertiser"]["monthFinishRate"])
             })
+    cache_consultas[clave] = items
     return items
 
 
@@ -143,6 +155,67 @@ def enviar_telegram(mensaje):
         print(f"[WARN] Fallo enviando alerta a Telegram: {e}")
 
 
+def evaluar_posiciones_reales(hora_ve):
+    try:
+        resp = http_json(POS_GET_URL, usar_proxy=False)
+        reglas = resp.get("reglas", [])
+    except Exception as e:
+        print(f"[WARN] No se pudieron leer reglas de posiciones: {e}")
+        return
+
+    actualizaciones = []
+    for r in reglas:
+        if not r.get("activa"):
+            continue
+        # En Binance API: tradeType="BUY" muestra anuncios donde el comerciante VENDE USDT (Pizarra Compra)
+        # tradeType="SELL" muestra anuncios donde el comerciante COMPRA USDT (Pizarra Venta)
+        trade_type = "BUY" if r["lado"] == "COMPRA" else "SELL"
+        libro = consultar_top20(trade_type, r["codigo"], r["monto"], fiat=r["fiat"])
+        if not libro:
+            continue
+
+        lider = libro[0]
+        en_rango = [a for a in libro if r["min"] <= a["precio"] <= r["max"]]
+        mi_anuncio = next((a for a in libro if a["nick"].lower() == MI_NICK.lower()), None)
+
+        lista_vista = []
+        for idx_r, a in enumerate(en_rango[:6], start=1):
+            lista_vista.append({
+                "pos": a["pos"],
+                "nick": a["nick"],
+                "disp": f"{int(round(a['disp']))} USDT",
+                "tasaNum": a["precio"],
+                "mio": a["nick"].lower() == MI_NICK.lower()
+            })
+
+        if mi_anuncio and not any(x["mio"] for x in lista_vista):
+            lista_vista.append({
+                "pos": mi_anuncio["pos"],
+                "nick": mi_anuncio["nick"],
+                "disp": f"{int(round(mi_anuncio['disp']))} USDT",
+                "tasaNum": mi_anuncio["precio"],
+                "mio": True
+            })
+
+        actualizaciones.append({
+            "id": r["id"],
+            "puesto": mi_anuncio["pos"] if mi_anuncio else None,
+            "miTasaNum": mi_anuncio["precio"] if mi_anuncio else None,
+            "liderNick": lider["nick"],
+            "liderTasaNum": lider["precio"],
+            "totalEnRango": len(en_rango),
+            "lista": lista_vista,
+            "actualizadoVe": hora_ve
+        })
+
+    if actualizaciones:
+        try:
+            res_ing = http_json(POS_INGEST_URL, payload={"posiciones": actualizaciones}, token=INGEST_TOKEN, usar_proxy=False)
+            print(f"[{hora_ve}] Posiciones actualizadas en D1:", res_ing)
+        except Exception as e:
+            print(f"[WARN] Error enviando posiciones a D1: {e}")
+
+
 def main():
     tz_ve = timezone(timedelta(hours=-4))
     ahora = datetime.now(tz_ve)
@@ -159,8 +232,8 @@ def main():
     for banco in ["BANCAMIGA", "MERCANTIL"]:
         for par_str in tickets.get(banco, ["10000/20000"]):
             m_compra, m_venta = parsear_par(par_str)
-            compra = consultar_top10("SELL", banco, m_compra, fiat="VES")
-            venta = consultar_top10("BUY", banco, m_venta, fiat="VES")
+            compra = consultar_top20("SELL", banco, m_compra, fiat="VES")
+            venta = consultar_top20("BUY", banco, m_venta, fiat="VES")
             if venta and compra:
                 clave_monto = m_compra if m_compra == m_venta else int(f"{m_compra}{m_venta}")
                 registros.append({
@@ -189,8 +262,8 @@ def main():
     for nombre, codigo_p2p in PASARELAS_USD.items():
         for par_str in tickets.get(codigo_p2p, ["100/100"]):
             m_compra, m_venta = parsear_par(par_str)
-            compra = consultar_top10("SELL", codigo_p2p, m_compra, fiat="USD")
-            venta = consultar_top10("BUY", codigo_p2p, m_venta, fiat="USD")
+            compra = consultar_top20("SELL", codigo_p2p, m_compra, fiat="USD")
+            venta = consultar_top20("BUY", codigo_p2p, m_venta, fiat="USD")
             if venta and compra:
                 clave_monto = m_compra if m_compra == m_venta else int(f"{m_compra}{m_venta}")
                 registros.append({
@@ -216,20 +289,14 @@ def main():
                         f"  Publicar: C <code>{sug_c:.4f}</code> | V <code>{sug_v:.4f}</code> (+{neto:.2f} USDT/100)"
                     )
 
-    body = json.dumps({"registros": registros}).encode("utf-8")
-    req_ingest = urllib.request.Request(
-        INGEST_URL,
-        data=body,
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": UA,
-            "Authorization": f"Bearer {INGEST_TOKEN}"
-        },
-        method="POST"
-    )
-    with opener.open(req_ingest, timeout=20) as r:
-        print(f"[{hora_ve}] Respuesta Cloudflare ({len(registros)} regs):", r.read().decode("utf-8"))
+    try:
+        res_cf = http_json(INGEST_URL, payload={"registros": registros}, token=INGEST_TOKEN, usar_proxy=False)
+        print(f"[{hora_ve}] Respuesta Cloudflare ({len(registros)} regs):", res_cf)
+    except Exception as e:
+        print(f"[WARN] Error enviando registros a Cloudflare: {e}")
+
+    # Actualizar posiciones reales de Inversiones-DJS reutilizando caché de consultas
+    evaluar_posiciones_reales(hora_ve)
 
     if not telegram_activo:
         print(f"[{hora_ve}] Notificaciones Telegram silenciadas (Modo No Disponible).")
