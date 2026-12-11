@@ -6,7 +6,9 @@ import json
 from datetime import datetime, timezone, timedelta
 
 PROXY_URL = os.environ["RESIDENTIAL_PROXY"]
-INGEST_URL = "https://radar-ves-api.radarves-ds.workers.dev/api/ingestar"
+BASE_API = "https://radar-ves-api.radarves-ds.workers.dev"
+INGEST_URL = f"{BASE_API}/api/ingestar"
+CONFIG_URL = f"{BASE_API}/api/config"
 INGEST_TOKEN = "radar-ves-ds-2026"
 BINANCE_URL = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
 
@@ -30,6 +32,18 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 
 proxy_handler = urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_URL})
 opener = urllib.request.build_opener(proxy_handler)
+
+
+def obtener_tickets_configurados():
+    try:
+        req = urllib.request.Request(CONFIG_URL, headers={"User-Agent": UA})
+        with opener.open(req, timeout=15) as resp:
+            d = json.loads(resp.read().decode("utf-8"))
+            if d.get("ok"):
+                return d.get("montosVes", [10000, 20000]), d.get("montosUsd", [100])
+    except Exception as e:
+        print(f"[WARN] Usando tickets por defecto (no se pudo leer /api/config): {e}")
+    return [10000, 20000], [100]
 
 
 def consultar_top10(trade_type, banco, monto, fiat="VES"):
@@ -89,16 +103,13 @@ def filtrar_minorista(lista):
 
 def enviar_telegram(mensaje):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
-        print("[INFO] Telegram no configurado; omitiendo envío.")
         return
-
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
     payload = urllib.parse.urlencode({
         "chat_id": TELEGRAM_CHAT_ID,
         "text": mensaje,
         "parse_mode": "HTML"
     }).encode("utf-8")
-
     req = urllib.request.Request(url, data=payload, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
@@ -113,12 +124,15 @@ def main():
     ts = int(time.time() * 1000)
     hora_ve = ahora.strftime("%H:%M")
 
+    montos_ves, montos_usd = obtener_tickets_configurados()
+    print(f"[{hora_ve}] Tickets activos -> VES: {montos_ves} | USD: {montos_usd}")
+
     registros = []
     alertas_ves = []
     alertas_usd = []
 
     for banco in ["BANCAMIGA", "MERCANTIL"]:
-        for monto in [10000, 20000]:
+        for monto in montos_ves:
             venta = consultar_top10("BUY", banco, monto, fiat="VES")
             compra = consultar_top10("SELL", banco, monto, fiat="VES")
             if venta and compra:
@@ -145,30 +159,31 @@ def main():
                     )
 
     for nombre, codigo_p2p in PASARELAS_USD.items():
-        venta = consultar_top10("BUY", codigo_p2p, 100, fiat="USD")
-        compra = consultar_top10("SELL", codigo_p2p, 100, fiat="USD")
-        if venta and compra:
-            registros.append({
-                "ts": ts,
-                "horaVe": hora_ve,
-                "banco": codigo_p2p,
-                "monto": 100,
-                "compraTop10": compra,
-                "ventaTop10": venta
-            })
+        for monto in montos_usd:
+            venta = consultar_top10("BUY", codigo_p2p, monto, fiat="USD")
+            compra = consultar_top10("SELL", codigo_p2p, monto, fiat="USD")
+            if venta and compra:
+                registros.append({
+                    "ts": ts,
+                    "horaVe": hora_ve,
+                    "banco": codigo_p2p,
+                    "monto": monto,
+                    "compraTop10": compra,
+                    "ventaTop10": venta
+                })
 
-            c_min = filtrar_minorista(compra)["precio"]
-            v_min = filtrar_minorista(venta)["precio"]
-            spread_min = ((v_min - c_min) / c_min) * 100
+                c_min = filtrar_minorista(compra)["precio"]
+                v_min = filtrar_minorista(venta)["precio"]
+                spread_min = ((v_min - c_min) / c_min) * 100
 
-            if spread_min >= UMBRAL_SANO_USD:
-                sug_c = c_min + 0.0001
-                sug_v = v_min - 0.0001
-                neto = max(0.0, (((sug_v - sug_c) / sug_c) * 100) - 0.30)
-                alertas_usd.append(
-                    f"• <b>{nombre}</b> · Spread: <b>{spread_min:.2f}%</b>\n"
-                    f"  Publicar: C <code>{sug_c:.4f}</code> | V <code>{sug_v:.4f}</code> (+{neto:.2f} USDT/100)"
-                )
+                if spread_min >= UMBRAL_SANO_USD:
+                    sug_c = c_min + 0.0001
+                    sug_v = v_min - 0.0001
+                    neto = max(0.0, (((sug_v - sug_c) / sug_c) * 100) - 0.30)
+                    alertas_usd.append(
+                        f"• <b>{nombre} ({monto} USD)</b> · Spread: <b>{spread_min:.2f}%</b>\n"
+                        f"  Publicar: C <code>{sug_c:.4f}</code> | V <code>{sug_v:.4f}</code> (+{neto:.2f} USDT/100)"
+                    )
 
     body = json.dumps({"registros": registros}).encode("utf-8")
     req_ingest = urllib.request.Request(
