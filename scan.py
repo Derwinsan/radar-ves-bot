@@ -21,6 +21,15 @@ MAX_STOCK_USDT = 3000
 UMBRAL_SANO_VES = 2.00
 UMBRAL_SANO_USD = 1.20
 
+DEFAULT_TICKETS = {
+    "BANCAMIGA": [10000, 20000],
+    "MERCANTIL": [10000, 20000],
+    "MercantilBankPanama": [100],
+    "WallyTech": [100],
+    "Zinli": [100],
+    "Global66": [100]
+}
+
 PASARELAS_USD = {
     "Mercantil Panamá": "MercantilBankPanama",
     "Wally": "WallyTech",
@@ -34,16 +43,19 @@ proxy_handler = urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_U
 opener = urllib.request.build_opener(proxy_handler)
 
 
-def obtener_tickets_configurados():
+def obtener_tickets_por_banco():
+    tickets = dict(DEFAULT_TICKETS)
     try:
         req = urllib.request.Request(CONFIG_URL, headers={"User-Agent": UA})
         with opener.open(req, timeout=15) as resp:
             d = json.loads(resp.read().decode("utf-8"))
-            if d.get("ok"):
-                return d.get("montosVes", [10000, 20000]), d.get("montosUsd", [100])
+            if d.get("ok") and isinstance(d.get("tickets"), dict):
+                for k, v in d["tickets"].items():
+                    if isinstance(v, list) and v:
+                        tickets[k] = [int(x) for x in v if int(x) > 0]
     except Exception as e:
         print(f"[WARN] Usando tickets por defecto (no se pudo leer /api/config): {e}")
-    return [10000, 20000], [100]
+    return tickets
 
 
 def consultar_top10(trade_type, banco, monto, fiat="VES"):
@@ -124,15 +136,15 @@ def main():
     ts = int(time.time() * 1000)
     hora_ve = ahora.strftime("%H:%M")
 
-    montos_ves, montos_usd = obtener_tickets_configurados()
-    print(f"[{hora_ve}] Tickets activos -> VES: {montos_ves} | USD: {montos_usd}")
+    tickets = obtener_tickets_por_banco()
+    print(f"[{hora_ve}] Tickets por banco:", tickets)
 
     registros = []
     alertas_ves = []
     alertas_usd = []
 
     for banco in ["BANCAMIGA", "MERCANTIL"]:
-        for monto in montos_ves:
+        for monto in tickets.get(banco, [10000, 20000]):
             venta = consultar_top10("BUY", banco, monto, fiat="VES")
             compra = consultar_top10("SELL", banco, monto, fiat="VES")
             if venta and compra:
@@ -159,7 +171,7 @@ def main():
                     )
 
     for nombre, codigo_p2p in PASARELAS_USD.items():
-        for monto in montos_usd:
+        for monto in tickets.get(codigo_p2p, [100]):
             venta = consultar_top10("BUY", codigo_p2p, monto, fiat="USD")
             compra = consultar_top10("SELL", codigo_p2p, monto, fiat="USD")
             if venta and compra:
