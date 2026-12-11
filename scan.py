@@ -13,11 +13,16 @@ BINANCE_URL = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
-UMBRAL_SPREAD_VES = 2.20
-UMBRAL_NETO_USD = 0.80
+# Filtro Minorista idéntico al panel web
+MAX_ORDENES_MES = 1500
+MAX_STOCK_USDT = 3000
+
+# Umbrales exactos de "OPERAR (SPREAD SANO)"
+UMBRAL_SANO_VES = 2.00
+UMBRAL_SANO_USD = 1.20
 
 PASARELAS_USD = {
-    "Mercantil PA": "MercantilBankPanama",
+    "Mercantil Panamá": "MercantilBankPanama",
     "Wally": "WallyTech",
     "Zinli": "Zinli",
     "Global66": "Global66"
@@ -79,9 +84,14 @@ def consultar_top10(trade_type, banco, monto, fiat="VES"):
     return items
 
 
+def filtrar_minorista(lista):
+    es_masivo = lambda a: a["ordenesMes"] > MAX_ORDENES_MES or a["disp"] > MAX_STOCK_USDT
+    return next((a for a in lista if not es_masivo(a)), lista[-1])
+
+
 def enviar_telegram(mensaje):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
-        print("[INFO] Telegram no configurado; omitiendo envío de alerta.")
+        print("[INFO] Telegram no configurado; omitiendo envío.")
         return
 
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
@@ -107,8 +117,9 @@ def main():
 
     registros = []
     alertas_ves = []
+    alertas_usd = []
 
-    # 1. Escaneo principal VES
+    # 1. Escaneo VES (BANCAMIGA y MERCANTIL)
     for banco in ["BANCAMIGA", "MERCANTIL"]:
         for monto in [10000, 20000]:
             venta = consultar_top10("BUY", banco, monto, fiat="VES")
@@ -123,18 +134,20 @@ def main():
                     "ventaTop10": venta
                 })
 
-                p_compra = compra[0]["precio"]
-                p_venta = venta[0]["precio"]
-                spread_pct = ((p_venta - p_compra) / p_compra) * 100
+                c_min = filtrar_minorista(compra)["precio"]
+                v_min = filtrar_minorista(venta)["precio"]
+                spread_min = ((v_min - c_min) / c_min) * 100
 
-                if spread_pct >= UMBRAL_SPREAD_VES:
+                if spread_min >= UMBRAL_SANO_VES:
+                    sug_c = c_min + 0.05
+                    sug_v = v_min - 0.05
+                    neto = max(0.0, (((sug_v - sug_c) / sug_c) * 100) - 0.20)
                     alertas_ves.append(
-                        f"• <b>{banco} ({monto:,} Bs)</b>: Spread <b>{spread_pct:.2f}%</b>\n"
-                        f"  Compra: <code>{p_compra:.2f}</code> | Venta: <code>{p_venta:.2f}</code>"
+                        f"• <b>{banco} ({monto:,} Bs)</b> · Spread: <b>{spread_min:.2f}%</b>\n"
+                        f"  Publicar: C <code>{sug_c:.2f}</code> | V <code>{sug_v:.2f}</code> (+{neto:.2f} USDT/100)"
                     )
 
-    # 2. Escaneo USD (4 pasarelas) y agregado a registros D1
-    libros_usd = {}
+    # 2. Escaneo USD por pasarela individual (sin cruces)
     for nombre, codigo_p2p in PASARELAS_USD.items():
         venta = consultar_top10("BUY", codigo_p2p, 100, fiat="USD")
         compra = consultar_top10("SELL", codigo_p2p, 100, fiat="USD")
@@ -147,33 +160,21 @@ def main():
                 "compraTop10": compra,
                 "ventaTop10": venta
             })
-            libros_usd[nombre] = {
-                "p_compra": compra[0]["precio"],
-                "p_venta": venta[0]["precio"]
-            }
 
-    # 3. Evaluación de Matriz USD
-    cruces_usd = []
-    costo_friccion_pct = 0.514
-    for origen, datos_orig in libros_usd.items():
-        for destino, datos_dest in libros_usd.items():
-            if origen == destino:
-                continue
-            p_in = datos_orig["p_compra"]
-            p_out = datos_dest["p_venta"]
-            spread_bruto = ((p_out - p_in) / p_in) * 100
-            spread_neto = spread_bruto - costo_friccion_pct
-            if spread_neto >= UMBRAL_NETO_USD:
-                cruces_usd.append({
-                    "ruta": f"{origen} -> {destino}",
-                    "p_in": p_in,
-                    "p_out": p_out,
-                    "bruto": round(spread_bruto, 2),
-                    "neto": round(spread_neto, 2)
-                })
-    cruces_usd.sort(key=lambda x: x["neto"], reverse=True)
+            c_min = filtrar_minorista(compra)["precio"]
+            v_min = filtrar_minorista(venta)["precio"]
+            spread_min = ((v_min - c_min) / c_min) * 100
 
-    # 4. Ingesta conjunta (VES + USD) en Cloudflare D1
+            if spread_min >= UMBRAL_SANO_USD:
+                sug_c = c_min + 0.0001
+                sug_v = v_min - 0.0001
+                neto = max(0.0, (((sug_v - sug_c) / sug_c) * 100) - 0.30)
+                alertas_usd.append(
+                    f"• <b>{nombre}</b> · Spread: <b>{spread_min:.2f}%</b>\n"
+                    f"  Publicar: C <code>{sug_c:.4f}</code> | V <code>{sug_v:.4f}</code> (+{neto:.2f} USDT/100)"
+                )
+
+    # 3. Guardar todo en Cloudflare D1
     body = json.dumps({"registros": registros}).encode("utf-8")
     req_ingest = urllib.request.Request(
         INGEST_URL,
@@ -189,19 +190,16 @@ def main():
     with opener.open(req_ingest, timeout=20) as r:
         print(f"[{hora_ve}] Respuesta Cloudflare ({len(registros)} regs):", r.read().decode("utf-8"))
 
-    # 5. Alerta consolidada a Telegram
-    if alertas_ves or cruces_usd:
-        bloques = [f"🚨 <b>RADAR P2P ({hora_ve} VE)</b>"]
+    # 4. Enviar Telegram SOLO si hay estado "OPERAR (SPREAD SANO)"
+    if alertas_ves or alertas_usd:
+        bloques = [f"🟢 <b>OPERAR · SPREAD SANO ({hora_ve} VE)</b>"]
         if alertas_ves:
-            bloques.append("\n🇻🇪 <b>Oportunidades VES:</b>\n" + "\n".join(alertas_ves))
-        if cruces_usd:
-            lineas_usd = [
-                f"• <b>{c['ruta']}</b>: Neto <b>+{c['neto']}%</b> (Bruto {c['bruto']}%)\n"
-                f"  In: <code>{c['p_in']:.4f}</code> -> Out: <code>{c['p_out']:.4f}</code>"
-                for c in cruces_usd[:3]
-            ]
-            bloques.append("\n💵 <b>Cruces USD Rentables:</b>\n" + "\n".join(lineas_usd))
+            bloques.append("\n🇻🇪 <b>VES Minorista (≥ 2.00%):</b>\n" + "\n".join(alertas_ves))
+        if alertas_usd:
+            bloques.append("\n💵 <b>USD Minorista (≥ 1.20%):</b>\n" + "\n".join(alertas_usd))
         enviar_telegram("\n".join(bloques))
+    else:
+        print(f"[{hora_ve}] Sin ventanas de SPREAD SANO. Telegram en silencio.")
 
 
 if __name__ == "__main__":
