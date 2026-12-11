@@ -1,9 +1,6 @@
-name: Radar VES Scanner
+﻿name: Radar VES Scanner
 
 on:
-  schedule:
-    - cron: "*/15 10-23 * * *"
-    - cron: "*/15 0-1 * * *"
   workflow_dispatch:
 
 jobs:
@@ -14,7 +11,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Ejecutar escaneo Radar VES
+      - name: Ejecutar escáner
         env:
           RESIDENTIAL_PROXY: ${{ secrets.RESIDENTIAL_PROXY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python scan.py
