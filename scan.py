@@ -22,12 +22,12 @@ UMBRAL_SANO_VES = 2.00
 UMBRAL_SANO_USD = 1.20
 
 DEFAULT_TICKETS = {
-    "BANCAMIGA": [10000, 20000],
-    "MERCANTIL": [10000, 20000],
-    "MercantilBankPanama": [100],
-    "WallyTech": [100],
-    "Zinli": [100],
-    "Global66": [100]
+    "BANCAMIGA": ["10000/20000"],
+    "MERCANTIL": ["10000/20000"],
+    "MercantilBankPanama": ["10/100"],
+    "WallyTech": ["10/20"],
+    "Zinli": ["100/100"],
+    "Global66": ["10/10"]
 }
 
 PASARELAS_USD = {
@@ -43,6 +43,15 @@ proxy_handler = urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_U
 opener = urllib.request.build_opener(proxy_handler)
 
 
+def parsear_par(item):
+    s = str(item).strip()
+    if "/" in s:
+        a, b = s.split("/", 1)
+        return int(float(a)), int(float(b))
+    v = int(float(s))
+    return v, v
+
+
 def obtener_tickets_por_banco():
     tickets = dict(DEFAULT_TICKETS)
     try:
@@ -52,9 +61,9 @@ def obtener_tickets_por_banco():
             if d.get("ok") and isinstance(d.get("tickets"), dict):
                 for k, v in d["tickets"].items():
                     if isinstance(v, list) and v:
-                        tickets[k] = [int(x) for x in v if int(x) > 0]
+                        tickets[k] = [str(x).strip() for x in v if str(x).strip()]
     except Exception as e:
-        print(f"[WARN] Usando tickets por defecto (no se pudo leer /api/config): {e}")
+        print(f"[WARN] Usando tickets por defecto: {e}")
     return tickets
 
 
@@ -88,7 +97,7 @@ def consultar_top10(trade_type, banco, monto, fiat="VES"):
         with opener.open(req, timeout=20) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        print(f"[WARN] Error consultando {fiat} {banco} ({trade_type}): {e}")
+        print(f"[WARN] Error consultando {fiat} {banco} ({trade_type} {monto}): {e}")
         return []
 
     items = []
@@ -137,22 +146,26 @@ def main():
     hora_ve = ahora.strftime("%H:%M")
 
     tickets = obtener_tickets_por_banco()
-    print(f"[{hora_ve}] Tickets por banco:", tickets)
+    print(f"[{hora_ve}] Pares Compra/Venta activos:", tickets)
 
     registros = []
     alertas_ves = []
     alertas_usd = []
 
     for banco in ["BANCAMIGA", "MERCANTIL"]:
-        for monto in tickets.get(banco, [10000, 20000]):
-            venta = consultar_top10("BUY", banco, monto, fiat="VES")
-            compra = consultar_top10("SELL", banco, monto, fiat="VES")
+        for par_str in tickets.get(banco, ["10000/20000"]):
+            m_compra, m_venta = parsear_par(par_str)
+            # En Binance P2P: SELL = anuncios donde tú compras USDT; BUY = donde tú vendes USDT
+            compra = consultar_top10("SELL", banco, m_compra, fiat="VES")
+            venta = consultar_top10("BUY", banco, m_venta, fiat="VES")
             if venta and compra:
+                # Guardamos bajo clave numérica combinada (ej. 1000020000 si son distintos, o m_compra si son iguales)
+                clave_monto = m_compra if m_compra == m_venta else int(f"{m_compra}{m_venta}")
                 registros.append({
                     "ts": ts,
                     "horaVe": hora_ve,
                     "banco": banco,
-                    "monto": monto,
+                    "monto": clave_monto,
                     "compraTop10": compra,
                     "ventaTop10": venta
                 })
@@ -165,21 +178,24 @@ def main():
                     sug_c = c_min + 0.05
                     sug_v = v_min - 0.05
                     neto = max(0.0, (((sug_v - sug_c) / sug_c) * 100) - 0.20)
+                    etiqueta = f"C:{m_compra:,} / V:{m_venta:,} Bs"
                     alertas_ves.append(
-                        f"• <b>{banco} ({monto:,} Bs)</b> · Spread: <b>{spread_min:.2f}%</b>\n"
+                        f"• <b>{banco} ({etiqueta})</b> · Spread: <b>{spread_min:.2f}%</b>\n"
                         f"  Publicar: C <code>{sug_c:.2f}</code> | V <code>{sug_v:.2f}</code> (+{neto:.2f} USDT/100)"
                     )
 
     for nombre, codigo_p2p in PASARELAS_USD.items():
-        for monto in tickets.get(codigo_p2p, [100]):
-            venta = consultar_top10("BUY", codigo_p2p, monto, fiat="USD")
-            compra = consultar_top10("SELL", codigo_p2p, monto, fiat="USD")
+        for par_str in tickets.get(codigo_p2p, ["100/100"]):
+            m_compra, m_venta = parsear_par(par_str)
+            compra = consultar_top10("SELL", codigo_p2p, m_compra, fiat="USD")
+            venta = consultar_top10("BUY", codigo_p2p, m_venta, fiat="USD")
             if venta and compra:
+                clave_monto = m_compra if m_compra == m_venta else int(f"{m_compra}{m_venta}")
                 registros.append({
                     "ts": ts,
                     "horaVe": hora_ve,
                     "banco": codigo_p2p,
-                    "monto": monto,
+                    "monto": clave_monto,
                     "compraTop10": compra,
                     "ventaTop10": venta
                 })
@@ -192,8 +208,9 @@ def main():
                     sug_c = c_min + 0.0001
                     sug_v = v_min - 0.0001
                     neto = max(0.0, (((sug_v - sug_c) / sug_c) * 100) - 0.30)
+                    etiqueta = f"C:{m_compra} / V:{m_venta} USD"
                     alertas_usd.append(
-                        f"• <b>{nombre} ({monto} USD)</b> · Spread: <b>{spread_min:.2f}%</b>\n"
+                        f"• <b>{nombre} ({etiqueta})</b> · Spread: <b>{spread_min:.2f}%</b>\n"
                         f"  Publicar: C <code>{sug_c:.4f}</code> | V <code>{sug_v:.4f}</code> (+{neto:.2f} USDT/100)"
                     )
 
