@@ -79,42 +79,6 @@ def consultar_top10(trade_type, banco, monto, fiat="VES"):
     return items
 
 
-def evaluar_matriz_usd():
-    libros = {}
-    for nombre, codigo_p2p in PASARELAS_USD.items():
-        venta_maker = consultar_top10("BUY", codigo_p2p, 100, fiat="USD")
-        compra_maker = consultar_top10("SELL", codigo_p2p, 100, fiat="USD")
-        if venta_maker and compra_maker:
-            libros[nombre] = {
-                "p_compra": compra_maker[0]["precio"],
-                "p_venta": venta_maker[0]["precio"]
-            }
-
-    oportunidades = []
-    costo_friccion_pct = 0.514
-
-    for origen, datos_orig in libros.items():
-        for destino, datos_dest in libros.items():
-            if origen == destino:
-                continue
-            p_in = datos_orig["p_compra"]
-            p_out = datos_dest["p_venta"]
-            spread_bruto = ((p_out - p_in) / p_in) * 100
-            spread_neto = spread_bruto - costo_friccion_pct
-
-            if spread_neto >= UMBRAL_NETO_USD:
-                oportunidades.append({
-                    "ruta": f"{origen} -> {destino}",
-                    "p_in": p_in,
-                    "p_out": p_out,
-                    "bruto": round(spread_bruto, 2),
-                    "neto": round(spread_neto, 2)
-                })
-
-    oportunidades.sort(key=lambda x: x["neto"], reverse=True)
-    return libros, oportunidades
-
-
 def enviar_telegram(mensaje):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         print("[INFO] Telegram no configurado; omitiendo envío de alerta.")
@@ -144,6 +108,7 @@ def main():
     registros = []
     alertas_ves = []
 
+    # 1. Escaneo principal VES
     for banco in ["BANCAMIGA", "MERCANTIL"]:
         for monto in [10000, 20000]:
             venta = consultar_top10("BUY", banco, monto, fiat="VES")
@@ -168,6 +133,47 @@ def main():
                         f"  Compra: <code>{p_compra:.2f}</code> | Venta: <code>{p_venta:.2f}</code>"
                     )
 
+    # 2. Escaneo USD (4 pasarelas) y agregado a registros D1
+    libros_usd = {}
+    for nombre, codigo_p2p in PASARELAS_USD.items():
+        venta = consultar_top10("BUY", codigo_p2p, 100, fiat="USD")
+        compra = consultar_top10("SELL", codigo_p2p, 100, fiat="USD")
+        if venta and compra:
+            registros.append({
+                "ts": ts,
+                "horaVe": hora_ve,
+                "banco": codigo_p2p,
+                "monto": 100,
+                "compraTop10": compra,
+                "ventaTop10": venta
+            })
+            libros_usd[nombre] = {
+                "p_compra": compra[0]["precio"],
+                "p_venta": venta[0]["precio"]
+            }
+
+    # 3. Evaluación de Matriz USD
+    cruces_usd = []
+    costo_friccion_pct = 0.514
+    for origen, datos_orig in libros_usd.items():
+        for destino, datos_dest in libros_usd.items():
+            if origen == destino:
+                continue
+            p_in = datos_orig["p_compra"]
+            p_out = datos_dest["p_venta"]
+            spread_bruto = ((p_out - p_in) / p_in) * 100
+            spread_neto = spread_bruto - costo_friccion_pct
+            if spread_neto >= UMBRAL_NETO_USD:
+                cruces_usd.append({
+                    "ruta": f"{origen} -> {destino}",
+                    "p_in": p_in,
+                    "p_out": p_out,
+                    "bruto": round(spread_bruto, 2),
+                    "neto": round(spread_neto, 2)
+                })
+    cruces_usd.sort(key=lambda x: x["neto"], reverse=True)
+
+    # 4. Ingesta conjunta (VES + USD) en Cloudflare D1
     body = json.dumps({"registros": registros}).encode("utf-8")
     req_ingest = urllib.request.Request(
         INGEST_URL,
@@ -181,17 +187,13 @@ def main():
         method="POST"
     )
     with opener.open(req_ingest, timeout=20) as r:
-        print(f"[{hora_ve}] Respuesta Cloudflare:", r.read().decode("utf-8"))
+        print(f"[{hora_ve}] Respuesta Cloudflare ({len(registros)} regs):", r.read().decode("utf-8"))
 
-    libros_usd, cruces_usd = evaluar_matriz_usd()
-    print(f"[{hora_ve}] Libros USD activos:", json.dumps(libros_usd))
-
+    # 5. Alerta consolidada a Telegram
     if alertas_ves or cruces_usd:
         bloques = [f"🚨 <b>RADAR P2P ({hora_ve} VE)</b>"]
-
         if alertas_ves:
             bloques.append("\n🇻🇪 <b>Oportunidades VES:</b>\n" + "\n".join(alertas_ves))
-
         if cruces_usd:
             lineas_usd = [
                 f"• <b>{c['ruta']}</b>: Neto <b>+{c['neto']}%</b> (Bruto {c['bruto']}%)\n"
@@ -199,7 +201,6 @@ def main():
                 for c in cruces_usd[:3]
             ]
             bloques.append("\n💵 <b>Cruces USD Rentables:</b>\n" + "\n".join(lineas_usd))
-
         enviar_telegram("\n".join(bloques))
 
 
