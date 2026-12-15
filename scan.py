@@ -155,6 +155,91 @@ def enviar_telegram(mensaje):
         print(f"[WARN] Fallo enviando alerta a Telegram: {e}")
 
 
+def consultar_libro_adsbot(trade_type, banco, monto, fiat="VES"):
+    fiat_u = (fiat or "USD").upper()
+    is_ves = fiat_u == "VES"
+    mapa_metodos = {
+        "Wally": "Wally Tech",
+        "WallyTech": "Wally Tech",
+        "MercantilBankPanama": "MercantilBankPanama",
+        "Mercantil": "Mercantil",
+        "MERCANTIL": "Mercantil",
+        "Bancamiga": "Bancamiga",
+        "BANCAMIGA": "Bancamiga",
+        "Zinli": "Zinli",
+        "Global66": "Global66",
+    }
+    metodo = mapa_metodos.get(banco, banco)
+    is_wally = "wally" in metodo.lower()
+    pages_to_fetch = 5 if is_wally else 2
+    monto_val = float(monto) if monto else 10.0
+
+    clave = (fiat_u, metodo, trade_type, int(monto_val) if is_ves else 0)
+    if clave in cache_consultas:
+        return cache_consultas[clave]
+
+    todos = []
+    vistos = set()
+    for page in range(1, pages_to_fetch + 1):
+        time.sleep(0.6)
+        payload = {
+            "page": page,
+            "rows": 100,
+            "payTypes": [] if is_wally else [metodo],
+            "countries": [] if is_ves else ["PA", "VE"],
+            "publisherType": "merchant",
+            "asset": "USDT",
+            "fiat": fiat_u,
+            "tradeType": trade_type,
+        }
+        if is_ves:
+            payload["transAmount"] = int(monto_val)
+
+        exito = False
+        raw_ads = []
+        for intento in range(1, 4):
+            try:
+                data = http_json(BINANCE_URL, payload=payload, usar_proxy=True)
+                raw_ads = data.get("data") or []
+                for item in raw_ads:
+                    adv = item.get("adv") or {}
+                    adv_no = adv.get("advNo")
+                    if adv_no and adv_no in vistos:
+                        continue
+                    if is_wally:
+                        methods = adv.get("tradeMethods") or []
+                        if not any("wally" in str(m.get("tradeMethodName", "")).lower() for m in methods):
+                            continue
+                    precio = float(adv.get("price") or 0)
+                    if precio <= 0:
+                        continue
+                    if adv_no:
+                        vistos.add(adv_no)
+                    advertiser = item.get("advertiser") or {}
+                    todos.append({
+                        "userNo": str(advertiser.get("userNo") or ""),
+                        "nick": str(advertiser.get("nickName") or "").strip(),
+                        "precio": precio,
+                        "disp": float(adv.get("surplusAmount") or 0),
+                        "minBs": float(adv.get("minSingleTransAmount") or 0),
+                        "maxBs": float(adv.get("maxSingleTransAmount") or 999999999),
+                        "ordenesMes": int(advertiser.get("monthOrderCount") or 0),
+                        "tasaExito": float(advertiser.get("monthFinishRate") or 0),
+                    })
+                exito = True
+                break
+            except Exception as e:
+                if intento == 3:
+                    print(f"[WARN] Fallo consultando {fiat_u} {metodo} p.{page}: {e}")
+                else:
+                    time.sleep(2.0)
+        if not exito or not raw_ads:
+            break
+
+    cache_consultas[clave] = todos
+    return todos
+
+
 def evaluar_posiciones_reales(hora_ve):
     try:
         resp = http_json(POS_GET_URL, usar_proxy=False)
@@ -167,47 +252,61 @@ def evaluar_posiciones_reales(hora_ve):
     for r in reglas:
         if not r.get("activa"):
             continue
-        # En Binance API: tradeType="BUY" muestra anuncios donde el comerciante VENDE USDT (Pizarra Compra)
-        # tradeType="SELL" muestra anuncios donde el comerciante COMPRA USDT (Pizarra Venta)
-        trade_type = "SELL" if r["lado"] == "COMPRA" else "BUY"
-        libro = consultar_top20(trade_type, r["codigo"], r["monto"], fiat=r["fiat"])
-        if not libro:
-            print(f"[WARN] Libro vacio en regla id={r.get('id')} {r.get('banco')} {r.get('lado')} monto={r.get('monto')}")
-            continue
 
-        lider = libro[0]
-        en_rango = [a for a in libro if r["min"] <= a["precio"] <= r["max"]]
-        mi_anuncio = next((a for a in libro if a["nick"].lower() == MI_NICK.lower()), None)
+        lado = str(r.get("lado") or "").upper()
+        trade_type = "BUY" if lado == "COMPRA" else "SELL"
+        fiat_u = str(r.get("fiat") or "USD").upper()
+        monto_usuario = float(r.get("monto") or 10)
+        min_price = float(r.get("min") or 0)
+        max_price = float(r.get("max") or 999999)
+        top_limit = 15 if fiat_u == "VES" else 7
 
+        bruto = consultar_libro_adsbot(trade_type, r["codigo"], monto_usuario, fiat=fiat_u)
+
+        libro_monto = [
+            a for a in bruto
+            if a["minBs"] <= monto_usuario <= a["maxBs"]
+        ]
+        libro_monto.sort(key=lambda a: a["precio"], reverse=(trade_type != "BUY"))
+
+        filtrados = [
+            a for a in libro_monto
+            if min_price <= a["precio"] <= max_price
+        ]
+
+        def es_mio(a):
+            return a.get("userNo") == "319538093" or a.get("nick", "").lower() == MI_NICK.lower()
+
+        mi_idx_rango = next((i for i, a in enumerate(filtrados) if es_mio(a)), -1)
+        mi_idx_libro = next((i for i, a in enumerate(libro_monto) if es_mio(a)), -1)
+        mi_ad_ref = (
+            filtrados[mi_idx_rango]
+            if mi_idx_rango != -1
+            else (libro_monto[mi_idx_libro] if mi_idx_libro != -1 else None)
+        )
+
+        top_slice = filtrados[:top_limit]
         lista_vista = []
-        for idx_r, a in enumerate(en_rango[:6], start=1):
+        for idx_r, a in enumerate(top_slice, start=1):
             lista_vista.append({
-                "pos": a["pos"],
+                "pos": idx_r,
                 "nick": a["nick"],
                 "disp": f"{int(round(a['disp']))} USDT",
                 "tasaNum": a["precio"],
-                "mio": a["nick"].lower() == MI_NICK.lower()
+                "mio": es_mio(a),
             })
 
-        if mi_anuncio and not any(x["mio"] for x in lista_vista):
-            lista_vista.append({
-                "pos": mi_anuncio["pos"],
-                "nick": mi_anuncio["nick"],
-                "disp": f"{int(round(mi_anuncio['disp']))} USDT",
-                "tasaNum": mi_anuncio["precio"],
-                "mio": True
-            })
-        lista_vista.sort(key=lambda x: x.get("pos") if x.get("pos") is not None else 9999)
+        lider = top_slice[0] if top_slice else (libro_monto[0] if libro_monto else None)
 
         actualizaciones.append({
             "id": r["id"],
-            "puesto": mi_anuncio["pos"] if mi_anuncio else None,
-            "miTasaNum": mi_anuncio["precio"] if mi_anuncio else None,
-            "liderNick": lider["nick"],
-            "liderTasaNum": lider["precio"],
-            "totalEnRango": len(lista_vista),
+            "puesto": (mi_idx_rango + 1) if mi_idx_rango != -1 else None,
+            "miTasaNum": mi_ad_ref["precio"] if mi_ad_ref else None,
+            "liderNick": lider["nick"] if lider else None,
+            "liderTasaNum": lider["precio"] if lider else None,
+            "totalEnRango": len(filtrados),
             "lista": lista_vista,
-            "actualizadoVe": hora_ve
+            "actualizadoVe": hora_ve,
         })
 
     if actualizaciones:
@@ -216,8 +315,6 @@ def evaluar_posiciones_reales(hora_ve):
             print(f"[{hora_ve}] Posiciones actualizadas en D1:", res_ing)
         except Exception as e:
             print(f"[WARN] Error enviando posiciones a D1: {e}")
-
-
 def main():
     tz_ve = timezone(timedelta(hours=-4))
     ahora = datetime.now(tz_ve)
@@ -317,3 +414,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
