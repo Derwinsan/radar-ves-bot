@@ -1237,23 +1237,36 @@
   const elMax = document.getElementById("ed-max");
   if (!elFiat || !elBanco) return;
 
-  const bancosPorFiat = {
-    VES: ["BANCAMIGA", "MERCANTIL"],
-    USD: ["MercantilBankPanama", "Global66", "WallyTech", "Zinli"]
+  const opcionesPorFiat = {
+    VES: [
+      { value: "BANCAMIGA", label: "Bancamiga" },
+      { value: "MERCANTIL", label: "Mercantil Venezuela" }
+    ],
+    USD: [
+      { value: "MercantilBankPanama", label: "Mercantil Panamá" },
+      { value: "Global66", label: "Global66" },
+      { value: "WallyTech", label: "Wally" },
+      { value: "Zinli", label: "Zinli" }
+    ]
   };
 
   function sincronizarFormularioFiat(ajustarValores) {
-    const fiat = elFiat.value;
-    const permitidos = bancosPorFiat[fiat] || [];
+    const fiat = elFiat.value || "USD";
+    const lista = opcionesPorFiat[fiat] || opcionesPorFiat.USD;
+    const prevBanco = elBanco.value;
 
-    Array.from(elBanco.options).forEach(opt => {
-      const ok = permitidos.includes(opt.value);
-      opt.hidden = !ok;
-      opt.disabled = !ok;
+    elBanco.innerHTML = "";
+    lista.forEach(item => {
+      const opt = document.createElement("option");
+      opt.value = item.value;
+      opt.textContent = item.label;
+      elBanco.appendChild(opt);
     });
 
-    if (!permitidos.includes(elBanco.value) && permitidos.length > 0) {
-      elBanco.value = permitidos[0];
+    if (lista.some(x => x.value === prevBanco)) {
+      elBanco.value = prevBanco;
+    } else {
+      elBanco.value = lista[0].value;
     }
 
     if (ajustarValores) {
@@ -1269,13 +1282,14 @@
     }
   }
 
+  window.sincronizarFormularioFiat = sincronizarFormularioFiat;
   elFiat.addEventListener("change", () => sincronizarFormularioFiat(true));
-  document.addEventListener("DOMContentLoaded", () => sincronizarFormularioFiat(false));
   sincronizarFormularioFiat(false);
 })();
 </script>
 </body>
 </html>
+
 
 
 
