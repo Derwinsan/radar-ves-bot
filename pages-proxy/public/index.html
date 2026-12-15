@@ -99,8 +99,8 @@
         </div>
 
         <div id="controles-dash" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-          <button class="btn-sec" onclick="toggleConfigPanel()">⚙️ Tickets Compra/Venta</button>
-          <button id="dash-btn" onclick="cargarDashboard()">Actualizar Todo</button>
+          <button id="dash-btn" onclick="cargarDashboard()">🔄 Actualizar Todo</button>
+          <button class="btn-sec" style="font-size:0.78rem; opacity:0.85;" onclick="toggleConfigPanel()">⚙️ Tickets de Escaneo</button>
         </div>
 
         <div id="controles-pos" class="hidden" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
@@ -961,14 +961,14 @@
 
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#121214; padding:10px; border-radius:8px; border:1px solid #27272a;">
             <div>
-              <div style="font-size:0.7rem; color:var(--muted);">Compra Minorista</div>
+              <div style="font-size:0.7rem; font-weight:700; color:#34d399; letter-spacing:0.3px;">🟢 COMPRAR USDT</div>
               <div style="font-size:1.05rem; font-weight:700; color:#34d399;">${ult.compra_filtrada.toFixed(dec)} <span style="font-size:0.72rem;">${unidad}</span></div>
-              <div style="font-size:0.68rem; color:#71717a;">Publicar: <strong>${sugBuy}</strong></div>
+              <div style="font-size:0.68rem; color:#71717a;">Sugerido: <strong>${sugBuy}</strong></div>
             </div>
             <div>
-              <div style="font-size:0.7rem; color:var(--muted);">Venta Minorista</div>
+              <div style="font-size:0.7rem; font-weight:700; color:#f87171; letter-spacing:0.3px;">🔴 VENDER USDT</div>
               <div style="font-size:1.05rem; font-weight:700; color:#f87171;">${ult.venta_filtrada.toFixed(dec)} <span style="font-size:0.72rem;">${unidad}</span></div>
-              <div style="font-size:0.68rem; color:#71717a;">Publicar: <strong>${sugSell}</strong></div>
+              <div style="font-size:0.68rem; color:#71717a;">Sugerido: <strong>${sugSell}</strong></div>
             </div>
           </div>
 
@@ -983,7 +983,7 @@
 
           <div style="font-size:0.72rem; color:#a1a1aa; border-top:1px solid #27272a; padding-top:6px; display:flex; justify-content:space-between;">
             <span>Top 1 bruto: ${ult.spread_top1_pct.toFixed(2)}%</span>
-            <span>Mejor hora: <strong style="color:#fbbf24;">${topHora}</strong></span>
+            <span style="color:#71717a;">Pizarra minorista</span>
           </div>
         </div>
       `;
@@ -1289,6 +1289,7 @@
 </script>
 </body>
 </html>
+
 
 
 
