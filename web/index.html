@@ -1228,8 +1228,55 @@
     cargarConfigInicial().then(() => { cargarPosicionesReales(); cambiarModo("DASH"); });
     setInterval(() => { if (modoActual === "DASH") cargarDashboard(); else if (modoActual !== "POS") cargarDetalle(); }, 120000);
   </script>
+<script>
+(function() {
+  const elFiat = document.getElementById("ed-fiat");
+  const elBanco = document.getElementById("ed-banco");
+  const elMonto = document.getElementById("ed-monto");
+  const elMin = document.getElementById("ed-min");
+  const elMax = document.getElementById("ed-max");
+  if (!elFiat || !elBanco) return;
+
+  const bancosPorFiat = {
+    VES: ["BANCAMIGA", "MERCANTIL"],
+    USD: ["MercantilBankPanama", "Global66", "WallyTech", "Zinli"]
+  };
+
+  function sincronizarFormularioFiat(ajustarValores) {
+    const fiat = elFiat.value;
+    const permitidos = bancosPorFiat[fiat] || [];
+
+    Array.from(elBanco.options).forEach(opt => {
+      const ok = permitidos.includes(opt.value);
+      opt.hidden = !ok;
+      opt.disabled = !ok;
+    });
+
+    if (!permitidos.includes(elBanco.value) && permitidos.length > 0) {
+      elBanco.value = permitidos[0];
+    }
+
+    if (ajustarValores) {
+      if (fiat === "VES") {
+        if (elMonto) elMonto.value = "10000";
+        if (elMin) { elMin.step = "0.01"; elMin.value = "1050"; }
+        if (elMax) { elMax.step = "0.01"; elMax.value = "1085"; }
+      } else {
+        if (elMonto) elMonto.value = "10";
+        if (elMin) { elMin.step = "0.001"; elMin.value = "1.02"; }
+        if (elMax) { elMax.step = "0.001"; elMax.value = "1.06"; }
+      }
+    }
+  }
+
+  elFiat.addEventListener("change", () => sincronizarFormularioFiat(true));
+  document.addEventListener("DOMContentLoaded", () => sincronizarFormularioFiat(false));
+  sincronizarFormularioFiat(false);
+})();
+</script>
 </body>
 </html>
+
 
 
 
