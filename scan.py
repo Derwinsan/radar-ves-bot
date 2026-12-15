@@ -196,6 +196,7 @@ def evaluar_posiciones_reales(hora_ve):
                 "tasaNum": mi_anuncio["precio"],
                 "mio": True
             })
+        lista_vista.sort(key=lambda x: x.get("pos") if x.get("pos") is not None else 9999)
 
         actualizaciones.append({
             "id": r["id"],
@@ -203,7 +204,7 @@ def evaluar_posiciones_reales(hora_ve):
             "miTasaNum": mi_anuncio["precio"] if mi_anuncio else None,
             "liderNick": lider["nick"],
             "liderTasaNum": lider["precio"],
-            "totalEnRango": len(en_rango),
+            "totalEnRango": len(lista_vista),
             "lista": lista_vista,
             "actualizadoVe": hora_ve
         })
