@@ -261,6 +261,9 @@ export default {
         guardados++;
       }
 
+      const limiteRetencionMs = Date.now() - (60 * 24 * 60 * 60 * 1000);
+      await env.DB.prepare("DELETE FROM radar_ves WHERE ts < ?").bind(limiteRetencionMs).run();
+
       return new Response(JSON.stringify({ ok: true, guardados }), { headers: cors });
     }
 
@@ -348,5 +351,6 @@ export default {
     return new Response(JSON.stringify({ ok: true, servicio: "Radar Global + Posiciones D1" }), { headers: cors });
   }
 };
+
 
 
