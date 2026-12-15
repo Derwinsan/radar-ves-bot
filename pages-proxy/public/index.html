@@ -1,0 +1,1238 @@
+﻿<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radar P2P · Dashboard Global + Posiciones Inversiones-DJS</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --bg:#0f0f10; --panel:#1a1a1d; --border:#27272a; --accent:#7c3aed; --text:#f4f4f5; --muted:#a1a1aa; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; padding:20px; }
+    .wrap { max-width:1320px; margin:0 auto; }
+    .header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px; border-bottom:1px solid var(--border); padding-bottom:16px; margin-bottom:18px; }
+    .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--accent); box-shadow:0 0 10px var(--accent); margin-right:8px; }
+    select, input { background:#0f0f10; color:#fff; border:1px solid #3f3f46; padding:7px 10px; border-radius:8px; font-size:0.84rem; }
+    button { background:var(--accent); color:#fff; border:none; padding:8px 15px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; }
+    button:disabled { opacity:0.6; cursor:wait; }
+    .btn-sec { background:#27272a; border:1px solid #3f3f46; }
+    .btn-green { background:rgba(16,185,129,0.18); color:#34d399; border:1px solid #10b98166; }
+    .btn-tg-on { background:rgba(16,185,129,0.16); color:#34d399; border:1px solid #10b98166; }
+    .btn-tg-off { background:rgba(239,68,68,0.16); color:#f87171; border:1px solid #ef444466; }
+    .btn-mini { background:#27272a; border:1px solid #3f3f46; padding:5px 10px; font-size:0.76rem; }
+    .btn-mini:hover { border-color:var(--accent); color:#c4b5fd; }
+    .sel-card { background:#121214; border:1px solid #3f3f46; padding:3px 7px; border-radius:6px; font-size:0.74rem; color:#e4e4e7; }
+    .tabs { display:flex; flex-wrap:wrap; gap:6px; background:#141416; padding:4px; border-radius:10px; border:1px solid var(--border); }
+    .tab-btn { background:transparent; color:var(--muted); padding:7px 14px; border-radius:7px; font-size:0.85rem; }
+    .tab-btn.active { background:var(--accent); color:#fff; }
+    .sub-tabs { display:flex; flex-wrap:wrap; gap:6px; background:#141416; padding:4px; border-radius:9px; border:1px solid var(--border); }
+    .sub-btn { background:transparent; color:var(--muted); padding:5px 12px; border-radius:6px; font-size:0.8rem; }
+    .sub-btn.active { background:#2563eb; color:#fff; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    @keyframes pulsoAlerta {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.35); }
+      50% { box-shadow: 0 0 16px 2px rgba(168, 85, 247, 0.45); }
+    }
+    .card-fuera-rango { border-color:#a855f7 !important; animation: pulsoAlerta 2.4s infinite; }
+    .alerta-rango-box { background:rgba(168,85,247,0.12); border:1px solid #a855f766; border-radius:8px; padding:9px 11px; font-size:0.76rem; color:#e9d5ff; line-height:1.4; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:18px; }
+    .grid-dash { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:14px; margin-bottom:22px; }
+    .grid-pos { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:16px; margin-bottom:22px; }
+    .grid-reglas { display:grid; grid-template-columns:repeat(auto-fit, minmax(295px, 1fr)); gap:12px; }
+    .grid-cfg { display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:10px; margin-top:12px; }
+    .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:16px; margin-bottom:18px; }
+    .sec-title { font-size:1rem; font-weight:700; margin:0 0 12px; display:flex; align-items:center; justify-content:space-between; }
+    .badge-estado { display:inline-block; padding:3px 9px; border-radius:6px; font-size:0.74rem; font-weight:700; white-space:nowrap; }
+    .pill-fiat { font-size:0.68rem; background:#27272a; color:#d4d4e7; padding:2px 6px; border-radius:4px; margin-left:6px; }
+    .row-anuncio { display:flex; justify-content:space-between; align-items:center; padding:6px 9px; border-radius:6px; background:#121214; border:1px solid #27272a; font-size:0.79rem; margin-bottom:5px; }
+    .row-anuncio.mio { background:rgba(16,185,129,0.12); border-color:#10b98188; }
+    .row-anuncio.mio-fuera { background:rgba(168,85,247,0.14); border-color:#a855f788; }
+    .regla-box { background:#121214; border:1px solid #27272a; border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition:border-color 0.15s; }
+    .regla-box:hover { border-color:#52525b; }
+    .regla-box.on-compra { border-color:#10b98177; }
+    .regla-box.on-venta { border-color:#ef444477; }
+    .regla-box.editando { box-shadow:0 0 0 2px #7c3aed; }
+    .switch { position:relative; display:inline-block; width:40px; height:22px; flex-shrink:0; }
+    .switch input { opacity:0; width:0; height:0; }
+    .slider { position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background:#3f3f46; transition:.2s; border-radius:22px; }
+    .slider:before { position:absolute; content:""; height:16px; width:16px; left:3px; bottom:3px; background:white; transition:.2s; border-radius:50%; }
+    input:checked + .slider.compra { background:#10b981; }
+    input:checked + .slider.venta { background:#ef4444; }
+    input:checked + .slider:before { transform:translateX(18px); }
+    table { width:100%; border-collapse:collapse; font-size:0.82rem; text-align:left; }
+    th { color:var(--muted); border-bottom:1px solid var(--border); padding:7px 6px; font-weight:600; }
+    td { border-bottom:1px solid #27272a66; padding:7px 6px; }
+    .tag-masivo { font-size:0.68rem; background:#3f3f46; color:#e4e4e7; padding:2px 6px; border-radius:4px; margin-left:4px; }
+    .tachado { text-decoration:line-through; color:#71717a; }
+    .hidden { display:none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1 style="margin:0; font-size:1.35rem; display:flex; align-items:center;">
+          <span class="dot"></span><span id="titulo-principal">Dashboard Global · VES y USD</span>
+        </h1>
+        <div id="rv-status" style="font-size:0.82rem; color:var(--muted); margin-top:4px;">Conectando con Cloudflare D1...</div>
+      </div>
+
+      <div class="tabs">
+        <button id="tab-dash" class="tab-btn active" onclick="cambiarModo('DASH')">📊 Dashboard Global</button>
+        <button id="tab-pos" class="tab-btn" onclick="cambiarModo('POS')">🎯 Mis Posiciones (<span id="count-pos-tab">6</span>)</button>
+        <button id="tab-ves" class="tab-btn" onclick="cambiarModo('VES')">🇻🇪 Detalle VES</button>
+        <button id="tab-usd" class="tab-btn" onclick="cambiarModo('USD')">💵 Detalle USD</button>
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+        <button id="btn-toggle-tg" class="btn-tg-on" onclick="toggleTelegram()" title="Activar o silenciar alertas a Telegram">🔔 Telegram: ON</button>
+
+        <div id="controles-detalle" class="hidden" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <select id="rv-banco" onchange="alCambiarBancoDetalle()"></select>
+          <select id="rv-monto" onchange="cargarDetalle()"></select>
+          <select id="rv-dias" onchange="cargarDetalle()">
+            <option value="1">Últimas 24h</option>
+            <option value="3" selected>Últimos 3 días</option>
+            <option value="7">Últimos 7 días</option>
+          </select>
+          <button id="rv-btn" onclick="cargarDetalle()">Actualizar</button>
+        </div>
+
+        <div id="controles-dash" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <button class="btn-sec" onclick="toggleConfigPanel()">⚙️ Tickets Compra/Venta</button>
+          <button id="dash-btn" onclick="cargarDashboard()">Actualizar Todo</button>
+        </div>
+
+        <div id="controles-pos" class="hidden" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <button id="btn-escanear-pos" class="btn-green" onclick="simularEscaneoPosiciones()">⚡ Escanear Ahora</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel Configurable de Pares Compra/Venta por Banco -->
+    <div id="panel-config" class="card hidden" style="margin-bottom:18px; border-color:#7c3aed88;">
+      <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <strong style="font-size:0.92rem; color:#c4b5fd;">⚙️ Pares Compra / Venta por Banco (Bot + Dashboard)</strong>
+          <div style="font-size:0.78rem; color:var(--muted); margin-top:2px;">Escribe <code>Compra/Venta</code> (ej. <code>10/20</code> = compras a 10 y vendes a 20; <code>10/10</code> = ambos a 10). Separa varios pares con coma.</div>
+        </div>
+        <button id="btn-save-cfg" onclick="guardarConfig()">Guardar en D1</button>
+      </div>
+      <div class="grid-cfg">
+        <div>
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">🇻🇪 Bancamiga (Bs)</div>
+          <input id="cfg-BANCAMIGA" type="text" style="width:100%;" placeholder="10000/20000">
+        </div>
+        <div>
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">🇻🇪 Mercantil (Bs)</div>
+          <input id="cfg-MERCANTIL" type="text" style="width:100%;" placeholder="10000/20000">
+        </div>
+        <div>
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">💵 Mercantil Panamá (USD)</div>
+          <input id="cfg-MercantilBankPanama" type="text" style="width:100%;" placeholder="10/100">
+        </div>
+        <div>
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">💵 Wally (USD)</div>
+          <input id="cfg-WallyTech" type="text" style="width:100%;" placeholder="10/20">
+        </div>
+        <div>
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">💵 Zinli (USD)</div>
+          <input id="cfg-Zinli" type="text" style="width:100%;" placeholder="100/100">
+        </div>
+        <div>
+          <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">💵 Global66 (USD)</div>
+          <input id="cfg-Global66" type="text" style="width:100%;" placeholder="10/10">
+        </div>
+      </div>
+    </div>
+
+    <!-- Filtro Minorista Global (visible en DASH, VES y USD) -->
+    <div id="barra-filtro-minorista" class="card" style="margin-bottom:18px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:12px 16px;">
+      <div style="font-size:0.85rem;">
+        <strong>Filtro Minorista:</strong> Excluir comerciantes masivos del cálculo de spread
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:0.82rem; color:var(--muted);">
+        <label>Máx. Órdenes/Mes: <input id="rv-ord" type="number" value="1500" step="100" style="width:82px; margin-left:4px;"></label>
+        <label>Máx. Stock USDT: <input id="rv-usdt" type="number" value="3000" step="500" style="width:82px; margin-left:4px;"></label>
+        <button class="btn-sec" onclick="modoActual === 'DASH' ? cargarDashboard() : cargarDetalle()">Aplicar</button>
+      </div>
+    </div>
+
+    <!-- ==================== VISTA 1: DASHBOARD GLOBAL ==================== -->
+    <div id="vista-dashboard">
+      <div class="sec-title">
+        <span>🇻🇪 Mercado Venezuela (VES · Bolívares)</span>
+        <span style="font-size:0.78rem; color:var(--muted); font-weight:400;">Spread Sano ≥ 2.00%</span>
+      </div>
+      <div id="dash-cards-ves" class="grid-dash"></div>
+
+      <div class="sec-title" style="margin-top:8px;">
+        <span>💵 Mercado Dólares (4 Pasarelas USD)</span>
+        <span style="font-size:0.78rem; color:var(--muted); font-weight:400;">Spread Sano ≥ 1.20%</span>
+      </div>
+      <div id="dash-cards-usd" class="grid-dash"></div>
+    </div>
+
+    <!-- ==================== VISTA 2: MAQUETA MIS POSICIONES (INVERSIONES-DJS) ==================== -->
+    <div id="vista-posiciones" class="hidden">
+      <div class="card" style="margin-bottom:18px; padding:12px 16px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; border-color:#7c3aed66;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+          <div class="sub-tabs">
+            <button id="sub-pos-radar" class="sub-btn active" onclick="cambiarSubPos('RADAR')">📡 Radar en Vivo (<span id="count-pos-sub">6</span>)</button>
+            <button id="sub-pos-reglas" class="sub-btn" onclick="cambiarSubPos('REGLAS')">⚙️ Configurar Alertas (<span id="count-reglas-sub">12</span>)</button>
+          </div>
+          <span style="font-size:0.75rem; background:rgba(168,85,247,0.16); color:#d8b4fe; border:1px solid #a855f755; padding:3px 9px; border-radius:6px; font-weight:600;">
+            🟢 EN VIVO D1 · 0s en Render
+          </span>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <span style="font-size:0.78rem; color:var(--muted);">Nick: <strong style="color:#34d399;">Inversiones-DJS</strong></span>
+          <div class="sub-tabs">
+            <button id="fiat-pos-ALL" class="sub-btn active" onclick="filtrarFiatPos('ALL')">Todos</button>
+            <button id="fiat-pos-VES" class="sub-btn" onclick="filtrarFiatPos('VES')">🇻🇪 VES</button>
+            <button id="fiat-pos-USD" class="sub-btn" onclick="filtrarFiatPos('USD')">💵 USD</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subvista A: Tarjetas Radar en Vivo -->
+      <div id="panel-pos-radar" class="grid-pos"></div>
+
+      <!-- Subvista B: Configurar Alertas (12 tarjetas con switch + editor) -->
+      <div id="panel-pos-reglas" class="hidden">
+        <div class="card" style="margin-bottom:18px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:14px;">
+            <div>
+              <strong style="font-size:0.95rem;">⚙️ Mis Alertas Configuradas (Activa o desactiva lo que quieres ver en Radar en Vivo)</strong>
+              <div style="font-size:0.78rem; color:var(--muted);">Prueba cambiar el rango de cualquier regla (ej. poner Mínimo <code>1.05</code> en Global66 Compra) para ver cómo salta la alarma <strong>⚠️ FUERA DE RANGO</strong>.</div>
+            </div>
+          </div>
+          <div id="grid-tarjetas-reglas" class="grid-reglas"></div>
+        </div>
+
+        <div class="card" style="border-color:#3b82f666;">
+          <strong style="font-size:0.95rem; color:#93c5fd;">➕ Crear / Editar Alerta</strong>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(215px, 1fr)); gap:12px; margin-top:14px; align-items:end;">
+            <div>
+              <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">Moneda</div>
+              <select id="ed-fiat" style="width:100%;">
+                <option value="USD">USD (Dólares)</option>
+                <option value="VES">VES (Bolívares)</option>
+              </select>
+            </div>
+            <div>
+              <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">Banco / Pasarela</div>
+              <select id="ed-banco" style="width:100%;">
+                <option value="MercantilBankPanama">Mercantil Panamá</option>
+                <option value="Global66">Global66</option>
+                <option value="WallyTech">Wally</option>
+                <option value="Zinli">Zinli</option>
+                <option value="BANCAMIGA">Bancamiga</option>
+                <option value="MERCANTIL">Mercantil Venezuela</option>
+              </select>
+            </div>
+            <div>
+              <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">Operación</div>
+              <select id="ed-lado" style="width:100%;">
+                <option value="COMPRA">🔴 VENDER USDT (Pizarra Compra)</option>
+                <option value="VENTA">🟢 COMPRAR USDT (Pizarra Venta)</option>
+              </select>
+            </div>
+            <div>
+              <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">Monto Ticket</div>
+              <input id="ed-monto" type="number" value="10" style="width:100%;">
+            </div>
+            <div>
+              <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">Precio Mínimo</div>
+              <input id="ed-min" type="number" step="0.001" value="1.03" style="width:100%;">
+            </div>
+            <div>
+              <div style="font-size:0.75rem; color:var(--muted); margin-bottom:4px;">Precio Máximo</div>
+              <input id="ed-max" type="number" step="0.001" value="1.06" style="width:100%;">
+            </div>
+            <div>
+              <button onclick="guardarReglaMaqueta()" style="width:100%; background:#2563eb;">Guardar Alerta</button>
+            </div>
+          </div>
+          <div id="ed-alerta-msg" style="display:none; margin-top:12px; padding:10px 12px; border-radius:8px; background:rgba(239,68,68,0.14); border:1px solid rgba(239,68,68,0.55); color:#fca5a5; font-size:0.84rem; font-weight:600;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== VISTA 3: DETALLE INDIVIDUAL (VES / USD) ==================== -->
+    <div id="vista-detalle" class="hidden">
+      <div class="kpis" id="kpis-row">
+        <div class="card">
+          <div style="font-size:0.78rem; color:var(--muted);">Compra Filtrada (Tú compras USDT)</div>
+          <div id="kpi-compra" style="font-size:1.55rem; font-weight:700; color:#34d399; margin-top:4px;">--</div>
+          <div id="kpi-compra-sub" style="font-size:0.75rem; color:#71717a; margin-top:2px;">Top 1 bruto: --</div>
+        </div>
+        <div class="card">
+          <div style="font-size:0.78rem; color:var(--muted);">Venta Filtrada (Tú vendes USDT)</div>
+          <div id="kpi-venta" style="font-size:1.55rem; font-weight:700; color:#f87171; margin-top:4px;">--</div>
+          <div id="kpi-venta-sub" style="font-size:0.75rem; color:#71717a; margin-top:2px;">Top 1 bruto: --</div>
+        </div>
+        <div class="card" style="border-color:#7c3aed88;">
+          <div style="font-size:0.78rem; color:#c4b5fd;">Spread Real Minorista</div>
+          <div id="kpi-spread" style="font-size:1.55rem; font-weight:700; color:#a78bfa; margin-top:4px;">-- %</div>
+          <div id="kpi-spread-sub" style="font-size:0.75rem; color:#71717a; margin-top:2px;">Spread Top 1: -- %</div>
+        </div>
+        <div class="card">
+          <div style="font-size:0.78rem; color:var(--muted);">Mejor Franja Horaria (VE)</div>
+          <div id="kpi-hora" style="font-size:1.55rem; font-weight:700; color:#fbbf24; margin-top:4px;">--:--</div>
+          <div id="kpi-hora-sub" style="font-size:0.75rem; color:#71717a; margin-top:2px;">Muestras: 0</div>
+        </div>
+      </div>
+
+      <div id="panel-veredicto-operativo"></div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <h3 style="margin:0 0 12px; font-size:0.95rem;">Evolución de Tasas Compra vs Venta (Filtro Minorista)</h3>
+        <div style="height:240px;"><canvas id="rv-chart"></canvas></div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin:0 0 10px; font-size:0.95rem;">Ranking Mejores Horas (Spread Promedio)</h3>
+          <table>
+            <thead><tr><th>Hora (VE)</th><th>Spread Prom.</th><th>Spread Máx.</th><th>Muestras</th></tr></thead>
+            <tbody id="tb-horas"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 10px; font-size:0.95rem;">Competidores Más Frecuentes en Top 10</h3>
+          <table>
+            <thead><tr><th>Comerciante</th><th>Órdenes/Mes</th><th>Stock Máx.</th><th>Presencia</th></tr></thead>
+            <tbody id="tb-comp"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3 style="margin:0 0 10px; font-size:0.95rem; color:#34d399;">Pizarra Compra (Comprando USDT)</h3>
+          <table>
+            <thead><tr><th>#</th><th>Nick</th><th id="col-tasa-c">Tasa</th><th>Disp.</th><th>Órd/Mes</th></tr></thead>
+            <tbody id="tb-compra"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 10px; font-size:0.95rem; color:#f87171;">Pizarra Venta (Vendiendo USDT)</h3>
+          <table>
+            <thead><tr><th>#</th><th>Nick</th><th id="col-tasa-v">Tasa</th><th>Disp.</th><th>Órd/Mes</th></tr></thead>
+            <tbody id="tb-venta"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BASE_API = "https://radar-ves-api.radarves-ds.workers.dev";
+    const API = `${BASE_API}/api/resumen`;
+    const API_CFG = `${BASE_API}/api/config`;
+    const TOKEN_CFG = "radar-ves-ds-2026";
+
+    let chartInst = null;
+    let modoActual = "DASH";
+    let telegramActivo = true;
+    let filtroFiatPosActual = "ALL";
+    let reglaEditandoId = "zinli-compra";
+
+    let ticketsPorBanco = {
+      BANCAMIGA: ["10000/20000"],
+      MERCANTIL: ["10000/20000"],
+      MercantilBankPanama: ["10/100"],
+      WallyTech: ["10/20"],
+      Zinli: ["100/100"],
+      Global66: ["10/10"]
+    };
+
+    const seleccionDash = {};
+
+    const BANCOS_VES = [
+      { val: "BANCAMIGA", label: "Bancamiga" },
+      { val: "MERCANTIL", label: "Mercantil" }
+    ];
+    const BANCOS_USD = [
+      { val: "MercantilBankPanama", label: "Mercantil Panamá" },
+      { val: "WallyTech", label: "Wally" },
+      { val: "Zinli", label: "Zinli" },
+      { val: "Global66", label: "Global66" }
+    ];
+
+    /* ==================== POSICIONES Y REGLAS REALES DESDE CLOUDFLARE D1 ==================== */
+    const API_POS = `${BASE_API}/api/posiciones`;
+    const API_POS_REGLA = `${BASE_API}/api/posiciones/regla`;
+    let REGLAS_REALES = [];
+
+    function fmtTasa(val, fiat) {
+      if (val === null || val === undefined) return "No visible";
+      return fiat === "USD" ? `$${Number(val).toFixed(3)}` : `Bs ${Number(val).toFixed(2)}`;
+    }
+
+    function cambiarSubPos(sub) {
+      document.getElementById("sub-pos-radar").classList.toggle("active", sub === "RADAR");
+      document.getElementById("sub-pos-reglas").classList.toggle("active", sub === "REGLAS");
+      document.getElementById("panel-pos-radar").classList.toggle("hidden", sub !== "RADAR");
+      document.getElementById("panel-pos-reglas").classList.toggle("hidden", sub !== "REGLAS");
+    }
+
+    function filtrarFiatPos(fiat) {
+      filtroFiatPosActual = fiat;
+      ["ALL", "VES", "USD"].forEach(f => {
+        document.getElementById(`fiat-pos-${f}`).classList.toggle("active", f === fiat);
+      });
+      renderizarPosicionesReales();
+    }
+
+    async function cargarPosicionesReales() {
+      try {
+        const res = await fetch(API_POS);
+        const d = await res.json();
+        if (d.ok && Array.isArray(d.reglas)) {
+          REGLAS_REALES = d.reglas;
+        }
+      } catch (e) {
+        console.error("Error cargando posiciones desde D1:", e);
+      }
+      renderizarPosicionesReales();
+    }
+
+    async function toggleReglaActiva(id, event) {
+      event.stopPropagation();
+      const r = REGLAS_REALES.find(x => x.id === id);
+      if (!r) return;
+      const nuevoEstado = !r.activa;
+      r.activa = nuevoEstado;
+      renderizarPosicionesReales();
+      try {
+        await fetch(API_POS_REGLA, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${TOKEN_CFG}` },
+          body: JSON.stringify({ id, activa: nuevoEstado })
+        });
+      } catch (e) {}
+    }
+
+    function seleccionarReglaParaEditar(id) {
+      const r = REGLAS_REALES.find(x => x.id === id);
+      if (!r) return;
+      reglaEditandoId = id;
+      document.getElementById("ed-fiat").value = r.fiat;
+      document.getElementById("ed-banco").value = r.codigo;
+      document.getElementById("ed-lado").value = r.lado;
+      document.getElementById("ed-monto").value = r.monto;
+      document.getElementById("ed-min").value = r.min;
+      document.getElementById("ed-max").value = r.max;
+      renderizarPosicionesReales();
+    }
+
+    function mostrarErrorAlerta(msg) {
+      const box = document.getElementById("ed-alerta-msg");
+      if (box) {
+        if (!msg) {
+          box.style.display = "none";
+          box.textContent = "";
+        } else {
+          box.textContent = msg;
+          box.style.display = "block";
+        }
+      }
+      if (msg) alert(msg);
+    }
+
+    async function guardarReglaMaqueta() {
+      mostrarErrorAlerta("");
+      const fiat = document.getElementById("ed-fiat").value;
+      const selBanco = document.getElementById("ed-banco");
+      const codigo = selBanco.value;
+      const nombreBanco = selBanco.options[selBanco.selectedIndex].text;
+      const lado = document.getElementById("ed-lado").value;
+      const monto = Number(document.getElementById("ed-monto").value);
+      const min = Number(document.getElementById("ed-min").value);
+      const max = Number(document.getElementById("ed-max").value);
+
+      const bancosVES = ["BANCAMIGA", "MERCANTIL"];
+      const bancosUSD = ["MercantilBankPanama", "Global66", "WallyTech", "Zinli"];
+
+      // 1. Validación Banco <-> Moneda
+      if (fiat === "VES" && !bancosVES.includes(codigo)) {
+        mostrarErrorAlerta(`⚠️ Moneda incompatible: ${nombreBanco} no maneja VES (Bolívares). Cambia la moneda a USD o selecciona Bancamiga / Mercantil Venezuela.`);
+        return;
+      }
+      if (fiat === "USD" && !bancosUSD.includes(codigo)) {
+        mostrarErrorAlerta(`⚠️ Moneda incompatible: ${nombreBanco} opera en VES (Bolívares), no en USD. Cambia la moneda a VES.`);
+        return;
+      }
+
+      // 2. Validación de Monto Ticket según moneda
+      if (!Number.isFinite(monto) || monto <= 0) {
+        mostrarErrorAlerta("⚠️ Ingresa un Monto Ticket válido mayor a 0.");
+        return;
+      }
+      if (fiat === "VES" && monto < 1000) {
+        mostrarErrorAlerta(`⚠️ Monto no válido para VES: Bs ${monto} es demasiado bajo (no uses montos de USD como 10 o 20 en bolívares; usa ej. Bs 10000 o Bs 20000).`);
+        return;
+      }
+      if (fiat === "USD" && monto > 5000) {
+        mostrarErrorAlerta(`⚠️ Monto inusual para USD: ${monto}. Verifica que no sea un monto en bolívares.`);
+        return;
+      }
+
+      // 3. Validación de Precio Mínimo y Máximo según moneda
+      if (!Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max <= 0 || min >= max) {
+        mostrarErrorAlerta("⚠️ Rango de precios inválido: el Precio Mínimo debe ser mayor a 0 y menor que el Precio Máximo.");
+        return;
+      }
+      if (fiat === "VES" && (min < 50 || max < 50)) {
+        mostrarErrorAlerta(`⚠️ Rango de tasa inválido para VES (${min} - ${max}): parece una tasa en dólares. Usa tasas en bolívares (ej. 1070 - 1100).`);
+        return;
+      }
+      if (fiat === "USD" && (min > 10 || max > 10)) {
+        mostrarErrorAlerta(`⚠️ Rango de tasa inválido para USD (${min} - ${max}): parece una tasa en bolívares. Usa tasas en dólares (ej. 1.02 - 1.06).`);
+        return;
+      }
+
+      const r = REGLAS_REALES.find(x => x.codigo === codigo && x.lado === lado);
+      if (!r) {
+        mostrarErrorAlerta(`⚠️ No existe una regla configurada para ${nombreBanco} (${lado}).`);
+        return;
+      }
+
+      r.monto = monto;
+      r.min = min;
+      r.max = max;
+      r.activa = true;
+      reglaEditandoId = r.id;
+
+      try {
+        await fetch(API_POS_REGLA, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${TOKEN_CFG}` },
+          body: JSON.stringify({ id: r.id, min, max, monto, activa: true })
+        });
+      } catch (e) {
+        mostrarErrorAlerta("No se pudo guardar la regla en D1");
+        return;
+      }
+      renderizarPosicionesReales();
+      cambiarSubPos("RADAR");
+    }
+
+    async function simularEscaneoPosiciones() {
+      const btn = document.getElementById("btn-escanear-pos");
+      const statusEl = document.getElementById("rv-status");
+      btn.disabled = true;
+      btn.textContent = "Disparando GitHub...";
+      try {
+        const res = await fetch(`${BASE_API}/api/posiciones/escanear`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${TOKEN_CFG}`
+          },
+          body: JSON.stringify({
+            owner: "Derwinsan",
+            repo: "radar-ves-bot",
+            workflow: "radar.yml",
+            ref: "main"
+          })
+        });
+        const d = await res.json();
+        if (!d.ok) {
+          throw new Error(d.error || "No se pudo disparar el workflow");
+        }
+        statusEl.textContent = "Workflow radar.yml disparado en GitHub Actions · Escaneando Binance (~15-25s)...";
+        btn.textContent = "Escaneando...";
+        await new Promise(resolve => setTimeout(resolve, 18000));
+        await cargarPosicionesReales();
+        statusEl.textContent = "Escaneo completado y actualizado desde Cloudflare D1";
+      } catch (e) {
+        statusEl.textContent = `Error al disparar escaneo: ${e.message}`;
+        await cargarPosicionesReales();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⚡ Escanear Ahora";
+      }
+    }
+
+    function renderizarPosicionesReales() {
+      const activasTotal = REGLAS_REALES.filter(r => r.activa);
+      document.getElementById("count-pos-tab").textContent = activasTotal.length;
+      document.getElementById("count-pos-sub").textContent = activasTotal.length;
+      document.getElementById("count-reglas-sub").textContent = REGLAS_REALES.length;
+
+      const filtradas = activasTotal.filter(p => filtroFiatPosActual === "ALL" || p.fiat === filtroFiatPosActual);
+
+      document.getElementById("panel-pos-radar").innerHTML = filtradas.length
+        ? filtradas.map(p => {
+            const sinDatosAun = p.miTasaNum === null || p.miTasaNum === undefined;
+            const fueraPorDebajo = !sinDatosAun && p.miTasaNum < p.min;
+            const fueraPorEncima = !sinDatosAun && p.miTasaNum > p.max;
+            const estaFueraDeRango = sinDatosAun || fueraPorDebajo || fueraPorEncima;
+
+            let badgeTexto = `📍 Puesto #${p.puesto}`;
+            let badgeColor = "#f59e0b";
+            let badgeBg = "rgba(245,158,11,0.14)";
+            let cardBorder = "#f59e0b55";
+            let cardClaseExtra = "";
+
+            if (estaFueraDeRango) {
+              badgeTexto = "⚠️ FUERA DE RANGO";
+              badgeColor = "#d8b4fe";
+              badgeBg = "rgba(168,85,247,0.22)";
+              cardBorder = "#a855f7";
+              cardClaseExtra = "card-fuera-rango";
+            } else if (p.puesto === 1) {
+              badgeTexto = "🏆 #1 LÍDER";
+              badgeColor = "#10b981";
+              badgeBg = "rgba(16,185,129,0.14)";
+              cardBorder = "#10b98177";
+            } else if (p.puesto >= 6) {
+              badgeColor = "#ef4444";
+              badgeBg = "rgba(239,68,68,0.14)";
+              cardBorder = "#ef444466";
+            }
+
+            const ladoColor = p.lado === "COMPRA" ? "#f87171" : "#34d399";
+            const prefijo = p.fiat === "USD" ? "$" : "Bs ";
+            const rangoTxt = `${prefijo}${p.min} - ${prefijo}${p.max}`;
+            const montoTxt = `${prefijo}${p.monto}`;
+            const dec = p.fiat === "USD" ? 3 : 2;
+            const diffNum = (!sinDatosAun && p.liderTasaNum !== null) ? (p.miTasaNum - p.liderTasaNum) : 0;
+            const diffTxt = (p.puesto === 1 || sinDatosAun || p.liderTasaNum === null) ? "" : `(${diffNum >= 0 ? '+' : ''}${diffNum.toFixed(dec)})`;
+
+            let alertaRangoHtml = "";
+            if (sinDatosAun) {
+              alertaRangoHtml = `
+                <div class="alerta-rango-box">
+                  <strong>🚨 No visible en Top 20:</strong> <code>Inversiones-DJS</code> no aparece en el Top 20 actual (o el bot aún no ejecuta este ciclo). Verifica si el anuncio está encendido o ajusta tu tasa cerca del Líder #1.
+                </div>
+              `;
+            } else if (estaFueraDeRango) {
+              const esAnuncioCompra = p.lado === "COMPRA";
+              const motivo = fueraPorDebajo
+                ? `Tu anuncio (${fmtTasa(p.miTasaNum, p.fiat)}) cayó <strong>por debajo</strong> de tu piso (${fmtTasa(p.min, p.fiat)}).`
+                : `Tu anuncio (${fmtTasa(p.miTasaNum, p.fiat)}) subió <strong>por encima</strong> de tu techo (${fmtTasa(p.max, p.fiat)}).`;
+              const accion = esAnuncioCompra
+                ? (fueraPorDebajo
+                    ? `En tu anuncio "Vender USDT", tu tasa bajó de tu piso; súbela al menos a <strong>${fmtTasa(p.min, p.fiat)}</strong> o baja el mínimo.`
+                    : `En tu anuncio "Vender USDT", tu tasa quedó muy cara por encima de tu techo; bájala a <strong>${fmtTasa(p.max, p.fiat)}</strong>.`)
+                : (fueraPorDebajo
+                    ? `En tu anuncio "Comprar USDT", tu tasa quedó muy baja por debajo de tu piso; súbela a <strong>${fmtTasa(p.min, p.fiat)}</strong>.`
+                    : `En tu anuncio "Comprar USDT", estás pagando por encima de tu techo; bájala a <strong>${fmtTasa(p.max, p.fiat)}</strong>.`);
+              alertaRangoHtml = `
+                <div class="alerta-rango-box">
+                  <strong>🚨 Alarma de Visibilidad:</strong> ${motivo} ${accion}
+                </div>
+              `;
+            }
+
+            return `
+              <div class="card ${cardClaseExtra}" style="border-color:${cardBorder}; display:flex; flex-direction:column; gap:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                  <div>
+                    <div style="display:flex; align-items:center;">
+                      <strong style="font-size:1rem;">${p.banco}</strong>
+                      <span class="pill-fiat">${p.fiat}</span>
+                    </div>
+                    <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">
+                      <span style="color:${ladoColor}; font-weight:700;">● ${p.lado === "COMPRA" ? "Vender USDT (Pizarra Compra)" : "Comprar USDT (Pizarra Venta)"}</span> · Rango ${rangoTxt} · Monto ${montoTxt}
+                    </div>
+                  </div>
+                  <div style="text-align:right;">
+                    <span class="badge-estado" style="background:${badgeBg}; color:${badgeColor}; border:1px solid ${badgeColor}66;">${badgeTexto}</span>
+                    <div style="font-size:0.7rem; color:#71717a; margin-top:4px;">🕒 ${p.actualizadoVe || '--:--'} VE</div>
+                  </div>
+                </div>
+
+                ${alertaRangoHtml}
+
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; background:#121214; padding:10px 12px; border-radius:8px; border:1px solid #27272a;">
+                  <div>
+                    <div style="font-size:0.7rem; color:var(--muted);">Tu Tasa (Inversiones-DJS)</div>
+                    <div style="font-size:1.3rem; font-weight:700; color:${estaFueraDeRango ? '#d8b4fe' : '#fff'}; margin-top:2px;">${fmtTasa(p.miTasaNum, p.fiat)}</div>
+                  </div>
+                  <div style="text-align:right;">
+                    <div style="font-size:0.7rem; color:var(--muted);">Líder #1 (${p.liderNick || '--'})</div>
+                    <div style="font-size:1.15rem; font-weight:700; color:#34d399; margin-top:2px;">
+                      ${fmtTasa(p.liderTasaNum, p.fiat)} <span style="font-size:0.74rem; color:#fbbf24;">${diffTxt}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div style="font-size:0.74rem; color:#c4b5fd; margin-bottom:6px;">
+                    📈 Top ${p.lista.length} en tu rango (de ${p.totalEnRango} anuncios)
+                  </div>
+                  ${p.lista.map(row => {
+                    const rowClass = row.mio ? (estaFueraDeRango ? 'mio-fuera' : 'mio') : '';
+                    const rowColor = row.mio ? (estaFueraDeRango ? '#d8b4fe' : '#34d399') : '#e4e4e7';
+                    return `
+                      <div class="row-anuncio ${rowClass}">
+                        <div>
+                          <span style="color:${row.mio ? rowColor : '#71717a'}; font-weight:700; margin-right:6px;">#${row.pos}</span>
+                          <strong style="color:${rowColor};">${row.nick}</strong>
+                        </div>
+                        <div>
+                          <span style="color:var(--muted); font-size:0.73rem; margin-right:8px;">${row.disp}</span>
+                          <strong style="color:${row.mio ? rowColor : '#fff'};">${fmtTasa(row.tasaNum, p.fiat)}</strong>
+                        </div>
+                      </div>
+                    `;
+                  }).join("")}
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="card" style="color:var(--muted);">No hay alertas encendidas para este filtro. Activa alguna en <strong>⚙️ Configurar Alertas (12)</strong>.</div>`;
+
+      document.getElementById("grid-tarjetas-reglas").innerHTML = REGLAS_REALES.map(r => {
+        const estadoClase = r.activa ? (r.lado === "COMPRA" ? "on-venta" : "on-compra") : "";
+        const editClase = r.id === reglaEditandoId ? "editando" : "";
+        const colorLado = r.lado === "COMPRA" ? "#f87171" : "#34d399";
+        const fuera = r.activa && (r.miTasaNum === null || r.miTasaNum < r.min || r.miTasaNum > r.max);
+
+        return `
+          <div class="regla-box ${estadoClase} ${editClase}" onclick="seleccionarReglaParaEditar('${r.id}')">
+            <div>
+              <div style="font-weight:700; font-size:0.88rem; color:${r.activa ? '#fff' : '#a1a1aa'};">
+                ${r.banco} (${r.fiat})
+                ${fuera ? '<span style="font-size:0.68rem; background:rgba(168,85,247,0.22); color:#d8b4fe; padding:2px 6px; border-radius:4px; margin-left:6px;">⚠️ Fuera de rango</span>' : ''}
+              </div>
+              <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">
+                <span style="color:${colorLado}; font-weight:700;">● ${r.lado === "COMPRA" ? "Vender USDT (Pizarra Compra)" : "Comprar USDT (Pizarra Venta)"}</span>
+                <span style="margin-left:6px;">${r.min} - ${r.max}</span>
+                <span style="margin-left:6px;">Monto: <strong style="color:#e4e4e7;">${r.monto}</strong></span>
+              </div>
+            </div>
+            <label class="switch" onclick="event.stopPropagation()">
+              <input type="checkbox" ${r.activa ? 'checked' : ''} onchange="toggleReglaActiva('${r.id}', event)">
+              <span class="slider ${r.lado === "COMPRA" ? "venta" : "compra"}"></span>
+            </label>
+          </div>
+        `;
+      }).join("");
+    }
+    /* ==================== LÓGICA ORIGINAL DE RADAR VES + USD ==================== */
+    function pintarBotonTelegram() {
+      const btn = document.getElementById("btn-toggle-tg");
+      if (telegramActivo) {
+        btn.className = "btn-tg-on";
+        btn.textContent = "🔔 Telegram: ON";
+      } else {
+        btn.className = "btn-tg-off";
+        btn.textContent = "🔕 Telegram: OFF";
+      }
+    }
+
+    async function toggleTelegram() {
+      const btn = document.getElementById("btn-toggle-tg");
+      const nuevoEstado = !telegramActivo;
+      btn.disabled = true;
+      try {
+        const res = await fetch(API_CFG, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${TOKEN_CFG}` },
+          body: JSON.stringify({ telegramActivo: nuevoEstado })
+        });
+        const d = await res.json();
+        if (d.ok) {
+          telegramActivo = Boolean(d.telegramActivo);
+          pintarBotonTelegram();
+        }
+      } catch (e) {
+        alert("No se pudo actualizar el estado de Telegram.");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function parAClaveNumerica(parStr) {
+      const s = String(parStr).trim();
+      if (s.includes("/")) {
+        const [a, b] = s.split("/").map(x => Number(x.trim()));
+        return a === b ? a : Number(`${a}${b}`);
+      }
+      return Number(s);
+    }
+
+    function formatearParEtiqueta(parStr, unidad) {
+      const s = String(parStr).trim();
+      if (s.includes("/")) {
+        const [a, b] = s.split("/").map(x => Number(x.trim()));
+        if (a === b) return `${a.toLocaleString("es-VE")} ${unidad}`;
+        return `C:${a.toLocaleString("es-VE")} / V:${b.toLocaleString("es-VE")} ${unidad}`;
+      }
+      return `${Number(s).toLocaleString("es-VE")} ${unidad}`;
+    }
+
+    function toggleConfigPanel() {
+      document.getElementById("panel-config").classList.toggle("hidden");
+    }
+
+    function sincronizarInputsConfig() {
+      for (const [key, arr] of Object.entries(ticketsPorBanco)) {
+        const el = document.getElementById(`cfg-${key}`);
+        if (el) el.value = arr.join(", ");
+        if (!seleccionDash[key] || !arr.includes(seleccionDash[key])) {
+          seleccionDash[key] = arr[0];
+        }
+      }
+    }
+
+    async function cargarConfigInicial() {
+      try {
+        const res = await fetch(API_CFG);
+        const d = await res.json();
+        if (d.ok) {
+          if (d.tickets) ticketsPorBanco = { ...ticketsPorBanco, ...d.tickets };
+          if (typeof d.telegramActivo === "boolean") telegramActivo = d.telegramActivo;
+        }
+      } catch (e) {}
+      pintarBotonTelegram();
+      sincronizarInputsConfig();
+    }
+
+    async function guardarConfig() {
+      const nuevosTickets = {};
+      for (const key of Object.keys(ticketsPorBanco)) {
+        const el = document.getElementById(`cfg-${key}`);
+        const vals = (el ? el.value : "").split(",").map(x => x.trim()).filter(Boolean);
+        if (!vals.length) return alert(`Ingresa al menos un par válido para ${key}.`);
+        nuevosTickets[key] = vals;
+      }
+
+      const btn = document.getElementById("btn-save-cfg");
+      btn.disabled = true;
+      btn.textContent = "Guardando...";
+      try {
+        const res = await fetch(API_CFG, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${TOKEN_CFG}` },
+          body: JSON.stringify({ tickets: nuevosTickets })
+        });
+        const d = await res.json();
+        if (d.ok && d.tickets) {
+          ticketsPorBanco = d.tickets;
+          sincronizarInputsConfig();
+          document.getElementById("panel-config").classList.add("hidden");
+          if (modoActual === "DASH") cargarDashboard();
+          else cambiarModo(modoActual);
+        }
+      } catch (e) {
+        alert("Error guardando configuración en D1");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Guardar en D1";
+      }
+    }
+
+    function cambiarTicketTarjeta(bancoKey, nuevoPar) {
+      seleccionDash[bancoKey] = nuevoPar;
+      cargarDashboard();
+    }
+
+    function alCambiarBancoDetalle() {
+      const bancoKey = document.getElementById("rv-banco").value;
+      const esUsd = modoActual === "USD";
+      const unidad = esUsd ? "USD" : "Bs";
+      const lista = ticketsPorBanco[bancoKey] || [esUsd ? "100/100" : "10000/20000"];
+      document.getElementById("rv-monto").innerHTML = lista
+        .map(p => `<option value="${parAClaveNumerica(p)}">${formatearParEtiqueta(p, unidad)}</option>`)
+        .join("");
+      cargarDetalle();
+    }
+
+    function cambiarModo(nuevoModo, bancoPreselect = null, parPreselect = null) {
+      modoActual = nuevoModo;
+
+      document.getElementById("tab-dash").classList.toggle("active", modoActual === "DASH");
+      document.getElementById("tab-pos").classList.toggle("active", modoActual === "POS");
+      document.getElementById("tab-ves").classList.toggle("active", modoActual === "VES");
+      document.getElementById("tab-usd").classList.toggle("active", modoActual === "USD");
+
+      document.getElementById("vista-dashboard").classList.toggle("hidden", modoActual !== "DASH");
+      document.getElementById("vista-posiciones").classList.toggle("hidden", modoActual !== "POS");
+      document.getElementById("vista-detalle").classList.toggle("hidden", modoActual === "DASH" || modoActual === "POS");
+
+      document.getElementById("controles-dash").classList.toggle("hidden", modoActual !== "DASH");
+      document.getElementById("controles-pos").classList.toggle("hidden", modoActual !== "POS");
+      document.getElementById("controles-detalle").classList.toggle("hidden", modoActual === "DASH" || modoActual === "POS");
+      document.getElementById("barra-filtro-minorista").classList.toggle("hidden", modoActual === "POS");
+
+      if (modoActual === "DASH") {
+        document.getElementById("titulo-principal").textContent = "Dashboard Global · VES y USD";
+        cargarDashboard();
+        return;
+      }
+
+      if (modoActual === "POS") {
+        document.getElementById("titulo-principal").textContent = "Mis Posiciones · Inversiones-DJS";
+        document.getElementById("rv-status").textContent = "Vigilancia en vivo de Inversiones-DJS · Conectado a Cloudflare D1";
+        cargarPosicionesReales();
+        return;
+      }
+
+      const esUsd = modoActual === "USD";
+      document.getElementById("titulo-principal").textContent = esUsd ? "Radar USD · Detalle por Pasarela" : "Radar VES · Detalle por Banco";
+      document.getElementById("col-tasa-c").textContent = `Tasa (${esUsd ? "USD" : "Bs"})`;
+      document.getElementById("col-tasa-v").textContent = `Tasa (${esUsd ? "USD" : "Bs"})`;
+
+      const bancos = esUsd ? BANCOS_USD : BANCOS_VES;
+      const selBanco = document.getElementById("rv-banco");
+      selBanco.innerHTML = bancos.map(b => `<option value="${b.val}">${b.label}</option>`).join("");
+      if (bancoPreselect) selBanco.value = bancoPreselect;
+
+      const bancoElegido = selBanco.value;
+      const unidad = esUsd ? "USD" : "Bs";
+      const lista = ticketsPorBanco[bancoElegido] || [esUsd ? "100/100" : "10000/20000"];
+      const selMonto = document.getElementById("rv-monto");
+      selMonto.innerHTML = lista.map(p => `<option value="${parAClaveNumerica(p)}">${formatearParEtiqueta(p, unidad)}</option>`).join("");
+      if (parPreselect) selMonto.value = String(parAClaveNumerica(parPreselect));
+
+      cargarDetalle();
+    }
+
+    function construirTarjetaDashboard(item, d) {
+      const esUsd = item.tipo === "USD";
+      const dec = esUsd ? 4 : 2;
+      const unidad = esUsd ? "USD" : "Bs";
+      const paso = esUsd ? 0.0001 : 0.05;
+      const comision = esUsd ? 0.30 : 0.20;
+      const minSano = esUsd ? 1.20 : 2.00;
+      const minPrec = esUsd ? 0.70 : 1.20;
+
+      const opcionesPar = ticketsPorBanco[item.banco] || [item.parStr];
+      const selectorHtml = opcionesPar.length > 1
+        ? `<select class="sel-card" onchange="cambiarTicketTarjeta('${item.banco}', this.value)">
+            ${opcionesPar.map(p => `<option value="${p}" ${p === item.parStr ? 'selected' : ''}>${formatearParEtiqueta(p, unidad)}</option>`).join("")}
+           </select>`
+        : `<span style="font-size:0.72rem; color:#71717a;">${formatearParEtiqueta(item.parStr, unidad)}</span>`;
+
+      if (!d || !d.ok || !d.series || !d.series.length) {
+        return `
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="font-size:0.95rem;">${item.label}</strong>
+              ${selectorHtml}
+            </div>
+            <div style="font-size:0.8rem; color:var(--muted);">Esperando primera captura del bot para ${formatearParEtiqueta(item.parStr, unidad)} (ciclo de 10 min).</div>
+          </div>
+        `;
+      }
+
+      const ult = d.series[d.series.length - 1];
+      const sp = ult.spread_filtrado_pct;
+      const sugBuy = (ult.compra_filtrada + paso).toFixed(dec);
+      const sugSell = (ult.venta_filtrada - paso).toFixed(dec);
+      const brutoSug = ((parseFloat(sugSell) - parseFloat(sugBuy)) / parseFloat(sugBuy)) * 100;
+      const neto100 = Math.max(0, brutoSug - comision).toFixed(2);
+
+      let badge = "🟢 OPERAR SANO";
+      let color = "#10b981";
+      let bg = "rgba(16,185,129,0.12)";
+      if (sp < minPrec) {
+        badge = "🔴 ESPERAR";
+        color = "#ef4444";
+        bg = "rgba(239,68,68,0.12)";
+      } else if (sp < minSano) {
+        badge = "🟡 PRECAUCIÓN";
+        color = "#f59e0b";
+        bg = "rgba(245,158,11,0.12)";
+      }
+
+      const topHora = d.mejoresHoras && d.mejoresHoras.length ? `${d.mejoresHoras[0].franja} (${d.mejoresHoras[0].spread_prom}%)` : "--:--";
+
+      return `
+        <div class="card" style="border-color:${sp >= minSano ? '#10b98188' : '#27272a'}; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+            <div>
+              <strong style="font-size:0.98rem;">${item.label}</strong>
+              <div style="margin-top:3px; display:flex; align-items:center; gap:6px;">
+                ${selectorHtml}
+                <span style="font-size:0.7rem; color:#71717a;">· ${ult.hora_ve} VE</span>
+              </div>
+            </div>
+            <span class="badge-estado" style="background:${bg}; color:${color}; border:1px solid ${color}55;">${badge}</span>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#121214; padding:10px; border-radius:8px; border:1px solid #27272a;">
+            <div>
+              <div style="font-size:0.7rem; color:var(--muted);">Compra Minorista</div>
+              <div style="font-size:1.05rem; font-weight:700; color:#34d399;">${ult.compra_filtrada.toFixed(dec)} <span style="font-size:0.72rem;">${unidad}</span></div>
+              <div style="font-size:0.68rem; color:#71717a;">Publicar: <strong>${sugBuy}</strong></div>
+            </div>
+            <div>
+              <div style="font-size:0.7rem; color:var(--muted);">Venta Minorista</div>
+              <div style="font-size:1.05rem; font-weight:700; color:#f87171;">${ult.venta_filtrada.toFixed(dec)} <span style="font-size:0.72rem;">${unidad}</span></div>
+              <div style="font-size:0.68rem; color:#71717a;">Publicar: <strong>${sugSell}</strong></div>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem;">
+            <div>
+              <span style="color:var(--muted);">Spread:</span>
+              <strong style="color:${color}; font-size:0.92rem;">${sp.toFixed(2)}%</strong>
+              <span style="color:#a78bfa; margin-left:6px; font-weight:600;">(+$${neto100}/100)</span>
+            </div>
+            <button class="btn-mini" onclick="cambiarModo('${item.tipo}', '${item.banco}', '${item.parStr}')">Ver detalle →</button>
+          </div>
+
+          <div style="font-size:0.72rem; color:#a1a1aa; border-top:1px solid #27272a; padding-top:6px; display:flex; justify-content:space-between;">
+            <span>Top 1 bruto: ${ult.spread_top1_pct.toFixed(2)}%</span>
+            <span>Mejor hora: <strong style="color:#fbbf24;">${topHora}</strong></span>
+          </div>
+        </div>
+      `;
+    }
+
+    async function cargarDashboard() {
+      const maxOrd = Number(document.getElementById("rv-ord").value) || 999999;
+      const maxUsdt = Number(document.getElementById("rv-usdt").value) || 999999;
+      const btn = document.getElementById("dash-btn");
+      btn.disabled = true;
+      btn.textContent = "Actualizando...";
+
+      const listaVes = BANCOS_VES.map(b => {
+        const parStr = seleccionDash[b.val] || ticketsPorBanco[b.val][0];
+        return { tipo: "VES", banco: b.val, parStr, montoClave: parAClaveNumerica(parStr), label: b.label };
+      });
+
+      const listaUsd = BANCOS_USD.map(b => {
+        const parStr = seleccionDash[b.val] || ticketsPorBanco[b.val][0];
+        return { tipo: "USD", banco: b.val, parStr, montoClave: parAClaveNumerica(parStr), label: b.label };
+      });
+
+      try {
+        const fetchItem = item =>
+          fetch(`${API}?banco=${item.banco}&monto=${item.montoClave}&dias=1&maxOrdenes=${maxOrd}&maxUsdt=${maxUsdt}`)
+            .then(r => r.json())
+            .catch(() => null);
+
+        const [resVes, resUsd] = await Promise.all([
+          Promise.all(listaVes.map(fetchItem)),
+          Promise.all(listaUsd.map(fetchItem))
+        ]);
+
+        document.getElementById("dash-cards-ves").innerHTML = listaVes
+          .map((item, i) => construirTarjetaDashboard(item, resVes[i]))
+          .join("");
+
+        document.getElementById("dash-cards-usd").innerHTML = listaUsd
+          .map((item, i) => construirTarjetaDashboard(item, resUsd[i]))
+          .join("");
+
+        const algunaMuestra = [...resVes, ...resUsd].find(x => x && x.series && x.series.length);
+        if (algunaMuestra) {
+          const u = algunaMuestra.series[algunaMuestra.series.length - 1];
+          document.getElementById("rv-status").textContent = `Vista Global en vivo · Última captura: ${u.hora_ve} VE`;
+        }
+      } catch (e) {
+        document.getElementById("rv-status").textContent = "Error al cargar Dashboard Global";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Actualizar Todo";
+      }
+    }
+
+    function pintarVeredicto(buyVal, sellVal, spreadVal, bestHour, minorBuyTop10, minorSellTop10) {
+      const esUsd = modoActual === "USD";
+      const dec = esUsd ? 4 : 2;
+      const unidad = esUsd ? "USD" : "Bs";
+      const paso = esUsd ? 0.0001 : 0.05;
+      const sugBuy = (buyVal + paso).toFixed(dec);
+      const sugSell = (sellVal - paso).toFixed(dec);
+      const grossSpreadPct = ((parseFloat(sugSell) - parseFloat(sugBuy)) / parseFloat(sugBuy)) * 100;
+      const comisionEst = esUsd ? 0.30 : 0.20;
+      const netSpreadPct = Math.max(0, grossSpreadPct - comisionEst);
+      const netUsdtPer100 = netSpreadPct.toFixed(2);
+
+      let statusBadge = "🟢 OPERAR (SPREAD SANO)";
+      let borderColor = "#10b981";
+      let bgTint = "rgba(16, 185, 129, 0.08)";
+      let advice = "Condiciones óptimas para publicar anuncios y rotar capital minorista.";
+
+      const minEsperar = esUsd ? 0.70 : 1.20;
+      const minPrecaucion = esUsd ? 1.20 : 2.00;
+
+      if (spreadVal < minEsperar) {
+        statusBadge = "🔴 ESPERAR (SPREAD ESTRECHO)";
+        borderColor = "#ef4444";
+        bgTint = "rgba(239, 68, 68, 0.08)";
+        advice = "Margen muy comprimido tras comisiones. Conviene esperar mejor ventana horaria.";
+      } else if (spreadVal < minPrecaucion) {
+        statusBadge = "🟡 PRECAUCIÓN (MARGEN MODERADO)";
+        borderColor = "#f59e0b";
+        bgTint = "rgba(245, 158, 11, 0.08)";
+        advice = "Operable con ticket controlado; evita entrar en guerra de decimales.";
+      }
+
+      const box = document.getElementById("panel-veredicto-operativo");
+      box.style.cssText = `margin:0 0 18px;padding:14px 18px;border-radius:10px;background:#1a1a1d;border:1px solid ${borderColor};box-shadow:0 4px 14px rgba(0,0,0,0.35);display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;align-items:center;`;
+
+      box.innerHTML = `
+        <div style="background:${bgTint};padding:10px 12px;border-radius:8px;border-left:4px solid ${borderColor};">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#a1a1aa;margin-bottom:4px;">Veredicto Operativo (${modoActual})</div>
+          <div style="font-weight:700;font-size:14px;color:#fff;margin-bottom:4px;">${statusBadge}</div>
+          <div style="font-size:12px;color:#d4d4d8;line-height:1.35;">${advice}</div>
+        </div>
+        <div style="padding:6px 10px;border-left:1px solid #27272a;">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#a1a1aa;margin-bottom:4px;">Publicar Top 1 Minorista</div>
+          <div style="font-size:13px;color:#e4e4e7;margin-bottom:3px;">Comprar a: <strong style="color:#10b981;font-size:14px;">${sugBuy} ${unidad}</strong></div>
+          <div style="font-size:13px;color:#e4e4e7;">Vender a: <strong style="color:#f87171;font-size:14px;">${sugSell} ${unidad}</strong></div>
+        </div>
+        <div style="padding:6px 10px;border-left:1px solid #27272a;">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#a1a1aa;margin-bottom:4px;">Rentabilidad Estimada (Ciclo)</div>
+          <div style="font-size:18px;font-weight:700;color:#a78bfa;">+${netUsdtPer100} USDT <span style="font-size:12px;font-weight:400;color:#a1a1aa;">/ 100 USDT</span></div>
+          <div style="font-size:11px;color:#a1a1aa;">Neto estimado tras ~${comisionEst.toFixed(2)}% comisiones</div>
+        </div>
+        <div style="padding:6px 10px;border-left:1px solid #27272a;">
+          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#a1a1aa;margin-bottom:4px;">Competencia y Horario</div>
+          <div style="font-size:12px;color:#e4e4e7;margin-bottom:3px;">Minoristas Top 10: <strong>${minorBuyTop10}</strong> Compra / <strong>${minorSellTop10}</strong> Venta</div>
+          <div style="font-size:12px;color:#facc15;">Franja pico registrada: <strong>${bestHour} VE</strong></div>
+        </div>
+      `;
+    }
+
+    async function cargarDetalle() {
+      const esUsd = modoActual === "USD";
+      const dec = esUsd ? 4 : 2;
+      const unidad = esUsd ? "USD" : "Bs";
+      const banco = document.getElementById("rv-banco").value;
+      const monto = document.getElementById("rv-monto").value;
+      const dias = document.getElementById("rv-dias").value;
+      const maxOrd = Number(document.getElementById("rv-ord").value) || 999999;
+      const maxUsdt = Number(document.getElementById("rv-usdt").value) || 999999;
+      const btn = document.getElementById("rv-btn");
+
+      btn.disabled = true;
+      btn.textContent = "Cargando...";
+
+      try {
+        const res = await fetch(`${API}?banco=${banco}&monto=${monto}&dias=${dias}&maxOrdenes=${maxOrd}&maxUsdt=${maxUsdt}`);
+        const d = await res.json();
+
+        if (!d.ok || !d.series.length) {
+          document.getElementById("rv-status").textContent = "Aún sin muestras para este filtro.";
+          return;
+        }
+
+        const ult = d.series[d.series.length - 1];
+        document.getElementById("rv-status").textContent = `Última captura: ${ult.hora_ve} VE · Total muestras: ${d.muestras}`;
+
+        document.getElementById("kpi-compra").textContent = `${ult.compra_filtrada.toFixed(dec)} ${unidad}`;
+        document.getElementById("kpi-compra-sub").textContent = `Top 1 bruto: ${ult.compra_top1.toFixed(dec)} ${unidad}`;
+
+        document.getElementById("kpi-venta").textContent = `${ult.venta_filtrada.toFixed(dec)} ${unidad}`;
+        document.getElementById("kpi-venta-sub").textContent = `Top 1 bruto: ${ult.venta_top1.toFixed(dec)} ${unidad}`;
+
+        const elSp = document.getElementById("kpi-spread");
+        elSp.textContent = `${ult.spread_filtrado_pct.toFixed(2)} %`;
+        elSp.style.color = ult.spread_filtrado_pct >= 0.8 ? "#34d399" : (ult.spread_filtrado_pct >= 0.3 ? "#fbbf24" : "#f87171");
+        document.getElementById("kpi-spread-sub").textContent = `Spread Top 1: ${ult.spread_top1_pct.toFixed(2)} %`;
+
+        let bestHour = "--:--";
+        if (d.mejoresHoras.length) {
+          const topH = d.mejoresHoras[0];
+          bestHour = topH.franja;
+          document.getElementById("kpi-hora").textContent = `${topH.franja} (${topH.spread_prom}%)`;
+          document.getElementById("kpi-hora-sub").textContent = `Máximo visto: ${topH.spread_max}%`;
+        }
+
+        const labels = d.series.map(s => s.hora_ve);
+        const sCompra = d.series.map(s => s.compra_filtrada);
+        const sVenta = d.series.map(s => s.venta_filtrada);
+
+        if (chartInst) chartInst.destroy();
+        chartInst = new Chart(document.getElementById("rv-chart"), {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              { label: `Venta Filtrada (${unidad})`, data: sVenta, borderColor: "#f87171", backgroundColor: "#f8717122", tension: 0.25 },
+              { label: `Compra Filtrada (${unidad})`, data: sCompra, borderColor: "#34d399", backgroundColor: "#34d39922", tension: 0.25 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: "#e4e4e7" } } },
+            scales: {
+              x: { ticks: { color: "#a1a1aa" }, grid: { color: "#27272a" } },
+              y: { ticks: { color: "#a1a1aa" }, grid: { color: "#27272a" } }
+            }
+          }
+        });
+
+        document.getElementById("tb-horas").innerHTML = d.mejoresHoras.slice(0, 10).map(h => `
+          <tr>
+            <td><strong>${h.franja}</strong></td>
+            <td style="color:${h.spread_prom >= 0.6 ? '#34d399' : '#e4e4e7'}; font-weight:600;">${h.spread_prom.toFixed(2)}%</td>
+            <td style="color:var(--muted);">${h.spread_max.toFixed(2)}%</td>
+            <td style="color:#71717a;">${h.muestras}</td>
+          </tr>
+        `).join("");
+
+        document.getElementById("tb-comp").innerHTML = d.topCompetidores.slice(0, 10).map(c => {
+          const masivo = c.ordenesMes > maxOrd || c.maxUsdtVisto > maxUsdt;
+          return `
+            <tr style="opacity:${masivo ? '0.55' : '1'}">
+              <td><strong>${c.nick}</strong>${masivo ? '<span class="tag-masivo">Masivo</span>' : ''}</td>
+              <td>${c.ordenesMes}</td>
+              <td>${Math.round(c.maxUsdtVisto)} USDT</td>
+              <td style="color:#c4b5fd;">${c.apariciones}x</td>
+            </tr>
+          `;
+        }).join("");
+
+        let minorBuyTop10 = 0;
+        let minorSellTop10 = 0;
+
+        const pintarPizarra = (lista, id, esCompra) => {
+          const arr = lista || [];
+          const minCount = arr.slice(0, 10).filter(a => !(a.ordenesMes > maxOrd || a.disp > maxUsdt)).length;
+          if (esCompra) minorBuyTop10 = minCount;
+          else minorSellTop10 = minCount;
+
+          document.getElementById(id).innerHTML = arr.map(a => {
+            const ign = a.ordenesMes > maxOrd || a.disp > maxUsdt;
+            return `
+              <tr class="${ign ? 'tachado' : ''}">
+                <td>${a.pos}</td>
+                <td><strong>${a.nick}</strong></td>
+                <td><strong>${a.precio.toFixed(dec)}</strong></td>
+                <td>${Math.round(a.disp)}</td>
+                <td>${a.ordenesMes}</td>
+              </tr>
+            `;
+          }).join("");
+        };
+
+        if (d.ultimoTop10) {
+          pintarPizarra(d.ultimoTop10.compra, "tb-compra", true);
+          pintarPizarra(d.ultimoTop10.venta, "tb-venta", false);
+        }
+
+        pintarVeredicto(ult.compra_filtrada, ult.venta_filtrada, ult.spread_filtrado_pct, bestHour, minorBuyTop10, minorSellTop10);
+      } catch (e) {
+        document.getElementById("rv-status").textContent = "Error al consultar Radar API";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Actualizar";
+      }
+    }
+
+    cargarConfigInicial().then(() => { cargarPosicionesReales(); cambiarModo("DASH"); });
+    setInterval(() => { if (modoActual === "DASH") cargarDashboard(); else if (modoActual !== "POS") cargarDetalle(); }, 120000);
+  </script>
+</body>
+</html>
+
+
+
+
+
+
