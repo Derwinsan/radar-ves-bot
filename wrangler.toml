@@ -1,0 +1,8 @@
+﻿name = "radar-ves-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "radar-ves-db"
+database_id = "16b6c526-fc11-450f-897b-0746987baccc"
