@@ -169,9 +169,10 @@ def evaluar_posiciones_reales(hora_ve):
             continue
         # En Binance API: tradeType="BUY" muestra anuncios donde el comerciante VENDE USDT (Pizarra Compra)
         # tradeType="SELL" muestra anuncios donde el comerciante COMPRA USDT (Pizarra Venta)
-        trade_type = "BUY" if r["lado"] == "COMPRA" else "SELL"
+        trade_type = "SELL" if r["lado"] == "COMPRA" else "BUY"
         libro = consultar_top20(trade_type, r["codigo"], r["monto"], fiat=r["fiat"])
         if not libro:
+            print(f"[WARN] Libro vacio en regla id={r.get('id')} {r.get('banco')} {r.get('lado')} monto={r.get('monto')}")
             continue
 
         lider = libro[0]
