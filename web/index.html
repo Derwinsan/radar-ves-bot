@@ -182,12 +182,12 @@
             <button id="sub-pos-reglas" class="sub-btn" onclick="cambiarSubPos('REGLAS')">⚙️ Configurar Alertas (<span id="count-reglas-sub">12</span>)</button>
           </div>
           <span style="font-size:0.75rem; background:rgba(168,85,247,0.16); color:#d8b4fe; border:1px solid #a855f755; padding:3px 9px; border-radius:6px; font-weight:600;">
-            🟢 EN VIVO D1 · 0s en Render
+            🟢 D1 ACTIVO
           </span>
         </div>
 
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-          <span style="font-size:0.78rem; color:var(--muted);">Nick: <strong style="color:#34d399;">Inversiones-DJS</strong></span>
+          <span style="font-size:0.78rem; color:var(--muted);">Nick: <strong style="color:#34d399;">Inversiones-DJS</strong><span id="nick-d1-sync" style="margin-left:6px; font-size:0.72rem; color:#94a3b8;">· D1: --:-- VE</span></span>
           <div class="sub-tabs">
             <button id="fiat-pos-ALL" class="sub-btn active" onclick="filtrarFiatPos('ALL')">Todos</button>
             <button id="fiat-pos-VES" class="sub-btn" onclick="filtrarFiatPos('VES')">🇻🇪 VES</button>
@@ -563,6 +563,15 @@
       document.getElementById("count-pos-tab").textContent = activasTotal.length;
       document.getElementById("count-pos-sub").textContent = activasTotal.length;
       document.getElementById("count-reglas-sub").textContent = REGLAS_REALES.length;
+      const horasD1 = REGLAS_REALES
+        .map(r => r.actualizadoVe)
+        .filter(h => typeof h === "string" && h.trim() !== "")
+        .sort();
+      const ultHoraD1 = horasD1.length ? horasD1[horasD1.length - 1] : "--:--";
+      const nickSyncEl = document.getElementById("nick-d1-sync");
+      if (nickSyncEl) {
+        nickSyncEl.textContent = `· D1: ${ultHoraD1} VE`;
+      }
 
       const filtradas = activasTotal.filter(p => filtroFiatPosActual === "ALL" || p.fiat === filtroFiatPosActual);
 
@@ -898,9 +907,9 @@
 
     function construirTarjetaDashboard(item, d) {
       const esUsd = item.tipo === "USD";
-      const dec = esUsd ? 4 : 2;
+      const dec = esUsd ? 3 : 2;
       const unidad = esUsd ? "USD" : "Bs";
-      const paso = esUsd ? 0.0001 : 0.05;
+      const paso = esUsd ? 0.001 : 0.05;
       const comision = esUsd ? 0.30 : 0.20;
       const minSano = esUsd ? 1.20 : 2.00;
       const minPrec = esUsd ? 0.70 : 1.20;
@@ -1040,9 +1049,9 @@
 
     function pintarVeredicto(buyVal, sellVal, spreadVal, bestHour, minorBuyTop10, minorSellTop10) {
       const esUsd = modoActual === "USD";
-      const dec = esUsd ? 4 : 2;
+      const dec = esUsd ? 3 : 2;
       const unidad = esUsd ? "USD" : "Bs";
-      const paso = esUsd ? 0.0001 : 0.05;
+      const paso = esUsd ? 0.001 : 0.05;
       const sugBuy = (buyVal + paso).toFixed(dec);
       const sugSell = (sellVal - paso).toFixed(dec);
       const grossSpreadPct = ((parseFloat(sugSell) - parseFloat(sugBuy)) / parseFloat(sugBuy)) * 100;
@@ -1099,7 +1108,7 @@
 
     async function cargarDetalle() {
       const esUsd = modoActual === "USD";
-      const dec = esUsd ? 4 : 2;
+      const dec = esUsd ? 3 : 2;
       const unidad = esUsd ? "USD" : "Bs";
       const banco = document.getElementById("rv-banco").value;
       const monto = document.getElementById("rv-monto").value;
@@ -1289,6 +1298,9 @@
 </script>
 </body>
 </html>
+
+
+
 
 
 
