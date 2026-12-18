@@ -261,6 +261,13 @@ export default {
         guardados++;
       }
 
+      // Vaciar top10_json de registros con más de 7 días (conserva horas, tasas y spreads)
+      const limiteJsonMs = Date.now() - (7 * 24 * 60 * 60 * 1000);
+      await env.DB.prepare(
+        "UPDATE radar_ves SET top10_json = '[]' WHERE ts < ? AND top10_json != '[]'"
+      ).bind(limiteJsonMs).run();
+
+      // Mantener borrado físico a los 60 días
       const limiteRetencionMs = Date.now() - (60 * 24 * 60 * 60 * 1000);
       await env.DB.prepare("DELETE FROM radar_ves WHERE ts < ?").bind(limiteRetencionMs).run();
 
@@ -287,7 +294,11 @@ export default {
       const rankingCompetidores = {};
 
       const series = results.map(row => {
-        const libro = JSON.parse(row.top10_json || '{"compra":[],"venta":[]}');
+        const parsed = JSON.parse(row.top10_json || '{"compra":[],"venta":[]}');
+        const libro = {
+          compra: Array.isArray(parsed.compra) ? parsed.compra : [],
+          venta: Array.isArray(parsed.venta) ? parsed.venta : []
+        };
         const esMonstruo = a => a.ordenesMes > maxOrdenes || a.disp > maxUsdt;
 
         [...libro.compra, ...libro.venta].forEach(a => {
@@ -301,7 +312,12 @@ export default {
 
         const cFiltrado = libro.compra.find(a => !esMonstruo(a)) || libro.compra[libro.compra.length - 1];
         const vFiltrado = libro.venta.find(a => !esMonstruo(a)) || libro.venta[libro.venta.length - 1];
-        const spreadFiltradoPct = Number((((vFiltrado.precio - cFiltrado.precio) / cFiltrado.precio) * 100).toFixed(3));
+
+        const compraPrecio = cFiltrado ? cFiltrado.precio : row.compra_top1;
+        const ventaPrecio = vFiltrado ? vFiltrado.precio : row.venta_top1;
+        const spreadFiltradoPct = (cFiltrado && vFiltrado)
+          ? Number((((ventaPrecio - compraPrecio) / compraPrecio) * 100).toFixed(3))
+          : row.spread_top1_pct;
 
         const franja = row.hora_ve.slice(0, 2) + ":00";
         if (!porFranja[franja]) porFranja[franja] = { franja, suma: 0, max: -99, n: 0 };
@@ -315,8 +331,8 @@ export default {
           compra_top1: row.compra_top1,
           venta_top1: row.venta_top1,
           spread_top1_pct: row.spread_top1_pct,
-          compra_filtrada: cFiltrado.precio,
-          venta_filtrada: vFiltrado.precio,
+          compra_filtrada: compraPrecio,
+          venta_filtrada: ventaPrecio,
           spread_filtrado_pct: spreadFiltradoPct
         };
       });
@@ -351,6 +367,3 @@ export default {
     return new Response(JSON.stringify({ ok: true, servicio: "Radar Global + Posiciones D1" }), { headers: cors });
   }
 };
-
-
-
