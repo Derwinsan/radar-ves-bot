@@ -414,11 +414,11 @@
         const pares = [];
         if (compras.length && ventas.length) {
           for (const c of compras) {
-            for (const v of ventas) pares.push(${c}/${v});
+            for (const v of ventas) pares.push(c + "/" + v);
           }
         } else {
           const unicos = compras.length ? compras : ventas;
-          for (const m of unicos) pares.push(${m}/${m});
+          for (const m of unicos) pares.push(m + "/" + m);
         }
         if (pares.length) ticketsPorBanco[cod] = [...new Set(pares)];
       }
@@ -1392,6 +1392,8 @@
 </script>
 </body>
 </html>
+
+
 
 
 
