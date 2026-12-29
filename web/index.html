@@ -387,12 +387,49 @@
       renderizarPosicionesReales();
     }
 
+    function sincronizarTicketsDesdeAlertas(reglas) {
+      if (!Array.isArray(reglas) || !reglas.length) return;
+      const porBanco = {};
+      for (const r of reglas) {
+        const cod = r.codigo;
+        if (!cod) continue;
+        if (!porBanco[cod]) {
+          porBanco[cod] = { compra: new Set(), venta: new Set(), activasCompra: new Set(), activasVenta: new Set() };
+        }
+        const lado = String(r.lado || "").toUpperCase();
+        const esCompra = lado.includes("COMPRA") || lado.includes("BUY");
+        const m = String(Number(r.monto));
+        if (esCompra) {
+          porBanco[cod].compra.add(m);
+          if (r.activa) porBanco[cod].activasCompra.add(m);
+        } else {
+          porBanco[cod].venta.add(m);
+          if (r.activa) porBanco[cod].activasVenta.add(m);
+        }
+      }
+      for (const [cod, g] of Object.entries(porBanco)) {
+        const compras = g.activasCompra.size ? [...g.activasCompra] : [...g.compra];
+        const ventas  = g.activasVenta.size  ? [...g.activasVenta]  : [...g.venta];
+        const pares = [];
+        if (compras.length && ventas.length) {
+          for (const c of compras) {
+            for (const v of ventas) pares.push(${c}/${v});
+          }
+        } else {
+          const unicos = compras.length ? compras : ventas;
+          for (const m of unicos) pares.push(${m}/${m});
+        }
+        if (pares.length) ticketsPorBanco[cod] = [...new Set(pares)];
+      }
+    }
+
     async function cargarPosicionesReales() {
       try {
         const res = await fetch(API_POS);
         const d = await res.json();
         if (d.ok && Array.isArray(d.reglas)) {
           REGLAS_REALES = d.reglas;
+          sincronizarTicketsDesdeAlertas(d.reglas);
         }
       } catch (e) {
         console.error("Error cargando posiciones desde D1:", e);
@@ -575,6 +612,12 @@
 
       const filtradas = activasTotal.filter(p => filtroFiatPosActual === "ALL" || p.fiat === filtroFiatPosActual);
 
+      // Mandar siempre Global66 al final (abajo) por tener menos anuncios
+      filtradas.sort((a, b) => {
+        const aGlobal = String(a.banco || a.metodo || a.titulo || "").toLowerCase().includes("global") ? 1 : 0;
+        const bGlobal = String(b.banco || b.metodo || b.titulo || "").toLowerCase().includes("global") ? 1 : 0;
+        return aGlobal - bGlobal;
+      });
       document.getElementById("panel-pos-radar").innerHTML = filtradas.length
         ? filtradas.map(p => {
             const sinDatosAun = p.miTasaNum === null || p.miTasaNum === undefined;
@@ -1298,6 +1341,7 @@
 </script>
 </body>
 </html>
+
 
 
 

@@ -66,6 +66,7 @@
     .tachado { text-decoration:line-through; color:#71717a; }
     .hidden { display:none !important; }
   </style>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 </head>
 <body>
   <div class="wrap">
@@ -387,12 +388,49 @@
       renderizarPosicionesReales();
     }
 
+    function sincronizarTicketsDesdeAlertas(reglas) {
+      if (!Array.isArray(reglas) || !reglas.length) return;
+      const porBanco = {};
+      for (const r of reglas) {
+        const cod = r.codigo;
+        if (!cod) continue;
+        if (!porBanco[cod]) {
+          porBanco[cod] = { compra: new Set(), venta: new Set(), activasCompra: new Set(), activasVenta: new Set() };
+        }
+        const lado = String(r.lado || "").toUpperCase();
+        const esCompra = lado.includes("COMPRA") || lado.includes("BUY");
+        const m = String(Number(r.monto));
+        if (esCompra) {
+          porBanco[cod].compra.add(m);
+          if (r.activa) porBanco[cod].activasCompra.add(m);
+        } else {
+          porBanco[cod].venta.add(m);
+          if (r.activa) porBanco[cod].activasVenta.add(m);
+        }
+      }
+      for (const [cod, g] of Object.entries(porBanco)) {
+        const compras = g.activasCompra.size ? [...g.activasCompra] : [...g.compra];
+        const ventas  = g.activasVenta.size  ? [...g.activasVenta]  : [...g.venta];
+        const pares = [];
+        if (compras.length && ventas.length) {
+          for (const c of compras) {
+            for (const v of ventas) pares.push(${c}/${v});
+          }
+        } else {
+          const unicos = compras.length ? compras : ventas;
+          for (const m of unicos) pares.push(${m}/${m});
+        }
+        if (pares.length) ticketsPorBanco[cod] = [...new Set(pares)];
+      }
+    }
+
     async function cargarPosicionesReales() {
       try {
         const res = await fetch(API_POS);
         const d = await res.json();
         if (d.ok && Array.isArray(d.reglas)) {
           REGLAS_REALES = d.reglas;
+          sincronizarTicketsDesdeAlertas(d.reglas);
         }
       } catch (e) {
         console.error("Error cargando posiciones desde D1:", e);
@@ -1296,8 +1334,65 @@
   sincronizarFormularioFiat(false);
 })();
 </script>
+<style>
+  #panel-pos-radar > * { cursor: grab; }
+  #panel-pos-radar > *:active { cursor: grabbing; }
+  .sortable-ghost { opacity: 0.35; border: 2px dashed #38bdf8 !important; }
+</style>
+<script>
+(function() {
+  const STORAGE_KEY = "radar_orden_posiciones_v1";
+  const cont = document.getElementById("panel-pos-radar");
+  if (!cont) return;
+
+  function obtenerIdTarjeta(el) {
+    // Genera una llave única usando el título visible del banco + lado
+    const txt = (el.innerText || "").replace(/\s+/g, " ").trim();
+    const match = txt.match(/([A-Za-zÁÉÍÓÚáéíóú0-9]+(?:\s+[A-Za-zÁÉÍÓÚáéíóú0-9]+)?\s+(?:VES|USD).*?(?:Vender|Comprar)\s+USDT)/i);
+    return match ? match[1].toLowerCase() : txt.slice(0, 45).toLowerCase();
+  }
+
+  function etiquetarYAplicarOrden() {
+    const cards = [...cont.children];
+    if (!cards.length) return;
+    cards.forEach(c => {
+      if (!c.dataset.dragId) c.dataset.dragId = obtenerIdTarjeta(c);
+    });
+    const orden = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    if (!orden.length) return;
+    orden.forEach(id => {
+      const card = cards.find(c => c.dataset.dragId === id);
+      if (card) cont.appendChild(card);
+    });
+  }
+
+  function activarSortable() {
+    if (cont._sortableInit || typeof Sortable === "undefined") return;
+    cont._sortableInit = true;
+    new Sortable(cont, {
+      animation: 150,
+      ghostClass: "sortable-ghost",
+      onEnd: () => {
+        const nuevoOrden = [...cont.children].map(c => c.dataset.dragId || obtenerIdTarjeta(c));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nuevoOrden));
+      }
+    });
+  }
+
+  // Re-aplicar orden automáticamente cada vez que el radar actualiza las tarjetas
+  const obs = new MutationObserver(() => {
+    obs.disconnect();
+    etiquetarYAplicarOrden();
+    activarSortable();
+    obs.observe(cont, { childList: true });
+  });
+  obs.observe(cont, { childList: true });
+  window.addEventListener("load", () => { etiquetarYAplicarOrden(); activarSortable(); });
+})();
+</script>
 </body>
 </html>
+
 
 
 
