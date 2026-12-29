@@ -932,7 +932,17 @@
       const lista = ticketsPorBanco[bancoElegido] || [esUsd ? "100/100" : "10000/20000"];
       const selMonto = document.getElementById("rv-monto");
       selMonto.innerHTML = lista.map(p => `<option value="${parAClaveNumerica(p)}">${formatearParEtiqueta(p, unidad)}</option>`).join("");
-      if (parPreselect) selMonto.value = String(parAClaveNumerica(parPreselect));
+      if (parPreselect) {
+        selMonto.value = String(parAClaveNumerica(parPreselect));
+      } else if (Array.isArray(REGLAS_REALES)) {
+        const reglaActiva = REGLAS_REALES.find(r => r.codigo === bancoElegido && r.activa);
+        if (reglaActiva && reglaActiva.monto) {
+          const claveActiva = String(parAClaveNumerica(Number(reglaActiva.monto) + "/" + Number(reglaActiva.monto)));
+          if ([...selMonto.options].some(o => o.value === claveActiva)) {
+            selMonto.value = claveActiva;
+          }
+        }
+      }
 
       cargarDetalle();
     }
@@ -1386,6 +1396,7 @@
 </script>
 </body>
 </html>
+
 
 
 
